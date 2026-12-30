@@ -12,8 +12,8 @@ Co obsługuje:
 - **nadawanie na 433 MHz**: przycisk w Supli, który powtarza kod pilota
 
 To projekt hobbystyczny, nadal w budowie. Nie jest powiązany z firmą AC Software.
-W wersji 0.7.3 nadawanie na 433 MHz i aktualizacja z internetu nie były jeszcze
-sprawdzone na prawdziwym sprzęcie.
+W wersji 0.7.3 aktualizacja z internetu nie była jeszcze sprawdzona na prawdziwym
+sprzęcie.
 
 ## Jak to działa
 

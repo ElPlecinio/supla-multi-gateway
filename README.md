@@ -67,7 +67,7 @@ dioda stanu (GPIO2, przez rezystor). Bluetooth i WiFi są w samej płytce.
 3. Ustaw hasło panelu, a potem WiFi i dane konta Supla.
 
 Hasło chroni cały panel. W „Konfiguracji bramki” można ustawić, żeby pytała o nie
-dopiero przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
+tylko przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
 
 ## Liczniki wirtualne
 
@@ -98,7 +98,7 @@ je na czarną listę, żeby samo nie wróciło. Odblokujesz je w panelu.
 ## Aktualizacje
 
 Bramka codziennie po 3 w nocy sprawdza folder [`wydania`](wydania). Nową wersję
-pokazuje w panelu, a instaluje ją po kliknięciu (albo sama w nocy, jeśli tak
+pokazuje w panelu, a instaluje ją po kliknięciu (albo automatycznie w nocy, jeśli tak
 ustawisz). Plik jest sprawdzany sumą SHA-256, a gdy nowy program nie ruszy,
 bramka wraca do poprzedniego.
 

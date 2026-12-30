@@ -171,6 +171,10 @@ void radioGroupsLoop() {
       on = false;
       SUPLA_LOG_INFO("RF: auto add %d time is up", i + 1);
     }
+    if (!on && g.on) {
+      logEvent(LogLevel::Normal, "Wyłączono auto dodawanie (%s)",
+               i == 0 ? "Bluetooth" : i == 1 ? "433 MHz" : "868 MHz");
+    }
     g.on = on;
     left.ms[i] = on ? g.length - (now - g.since) : 0;
   }

@@ -11,8 +11,8 @@ namespace {
 WebServer *web = nullptr;
 
 const char kPage[] = R"html(<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pomocnik anteny</title><style>
-body{font:15px/1.5 Helvetica,Arial,sans-serif;background:#00d151;color:#222;margin:0;padding:20px 10px}
-.b{background:#fff;border-radius:10px;padding:12px 16px;max-width:480px;margin:0 auto 12px}
+body{font:15px/1.5 Helvetica,Arial,sans-serif;background:#00d151;color:#222;margin:0;padding:20px 10px 70px}
+.b{background:#fff;border-radius:10px;padding:12px 16px;max-width:720px;box-sizing:border-box;margin:0 auto 12px}
 h3{font-weight:300;font-size:23px;margin:0 0 6px}p{margin:6px 0}
 select,input:not([type]),button,a{font:inherit;box-sizing:border-box;width:100%;border-radius:10px;padding:11px 12px;margin:5px 0}
 select,input:not([type]){border:1px solid #ccc;background:#fff;color:#222}
@@ -27,6 +27,7 @@ svg{width:100%;height:70px;display:block}
 small{color:#666}table{width:100%;border-collapse:collapse}
 td,th{text-align:left;border-top:1px solid #e6e8eb;padding:7px 6px 7px 0}th{border:0;font-size:13px;color:#666}
 tr.top td{font-weight:bold;color:#00852b}label{display:block;margin:8px 0}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#00d151;padding:8px 10px}nav a{max-width:720px;margin:0 auto}
 </style></head><body><div class="b"><h3>Pomocnik ustawiania anteny</h3>
 <select id="s"><option value="">wybierz urządzenie...</option></select>
 <p id="m">Wybierz czujnik, pilota albo licznik. Na liście jest wszystko, co bramka słyszała od uruchomienia.</p></div>
@@ -35,7 +36,7 @@ tr.top td{font-weight:bold;color:#00852b}label{display:block;margin:8px 0}
 <p id="a"></p><label><input type="checkbox" id="z"> dźwięk przy każdym odbiorze (wyższy ton = lepszy zasięg)</label><small id="q"></small></div>
 <div class="b" id="c" hidden><h3>Porównanie miejsc</h3>
 <p id="h"></p><input id="i" maxlength="40" autocomplete="off"><button id="k" disabled>Zapisz to miejsce</button><button id="r">Zacznij to miejsce od nowa</button>
-<table id="t"></table><p id="e" hidden><small>Dotknij nazwy, żeby ją zmienić.</small></p></div><div class="b"><a href="/">Wróć do panelu</a></div><script>
+<table id="t"></table><p id="e" hidden><small>Dotknij nazwy, żeby ją zmienić.</small></p></div><nav><a href="/">Wróć do panelu</a></nav><script>
 function pct(d){return d>=-40?100:d<=-100?0:Math.floor((d+100)*100/60);}
 function word(p){return p>=60?'bardzo dobry':p>=40?'dobry':p>=20?'średni':'słaby';}
 function cls(p){return p>=40?'ok':p>=20?'mid':'bad';}

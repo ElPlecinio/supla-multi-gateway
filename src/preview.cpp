@@ -31,7 +31,7 @@ void previewSendPage() {
       "initial-scale=1\"><title>Bramka - podgląd</title><style>"
       "body{font:15px/1.5 Helvetica,Arial,sans-serif;background:#00d151;"
       "margin:0;padding:20px 10px}.b{background:#fff;border-radius:10px;"
-      "padding:10px 16px;max-width:640px;margin:0 auto}h3{font-weight:300;"
+      "padding:10px 16px;max-width:960px;margin:0 auto}h3{font-weight:300;"
       "font-size:23px;margin:4px 0}h4{margin:14px 0 0}p{margin:4px 0}"
       ".b>a{display:block;color:#fff;background:#000;border-radius:10px;"
       "padding:10px 16px;margin:10px 0;text-align:center;"

@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.9",
-  "plik": "bramka-s3-0.7.9.bin",
-  "rozmiar": 2566192,
-  "sha256": "ea109f27d63ba42c7fc08afe015bff2840d62184ff6c0ce76f3b52ebc1794ab2",
-  "opis": "Pomocnik anteny: głośniejszy dźwięk z próbką i własne nazwy miejsc."
+  "wersja": "0.7.10",
+  "plik": "bramka-s3-0.7.10.bin",
+  "rozmiar": 2568768,
+  "sha256": "de325ba268ce0804d878a10e06e285234c378afdedb590a7ebc26080a99bfb81",
+  "opis": "Szerszy panel, ładniejsze kafelki, „Wróć do panelu” zawsze na dole i więcej wpisów w dzienniku."
 }

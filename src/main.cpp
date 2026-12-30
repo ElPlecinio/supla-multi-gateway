@@ -83,7 +83,7 @@ class RfStatusHtml : public Supla::HtmlElement {
   void send(Supla::WebSender *sender) override {
     char buf[160];
     sender->send(
-        "<style>.gwt{max-width:560px;margin:16px auto;padding:10px 14px;"
+        "<style>.gwt{max-width:940px;margin:16px auto;padding:10px 14px;"
         "box-sizing:border-box;background:#fff;color:#222;border-radius:8px;"
         "text-align:left;font-size:14px}"
         ".gwt table{width:100%;border-collapse:collapse;margin:0}"

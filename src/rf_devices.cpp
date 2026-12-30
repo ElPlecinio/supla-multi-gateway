@@ -311,9 +311,21 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "#rfbox .rft summary{background:none;padding:2px 0;font-size:12px;"
         "font-weight:normal;color:#666}"
         ".rft code{font-size:12px;overflow-wrap:anywhere}"
-        ".rft button{width:auto;margin:6px 6px 0 0;padding:6px 12px;"
-        "font-size:13px;box-shadow:none}"
-        ".rft button+button{background:#777}"
+        // Rozwinięty kafelek zajmuje cały wiersz, sąsiad wskakuje w lukę
+        ".rfg{grid-auto-flow:dense}"
+        ".rft:has(details[open]){grid-column:1/-1}"
+        ".rft button,.rft .act a{width:auto;margin:0;padding:8px 12px;"
+        "font-size:13px;line-height:1.3;box-shadow:none;border-radius:8px;"
+        "box-sizing:border-box}.rft>button{margin-top:6px}"
+        ".rft .ren,.rft .act{display:flex;flex-wrap:wrap;gap:8px;"
+        "margin-top:10px}"
+        ".rft .ren input{flex:1 1 150px;width:auto;max-width:none;"
+        "min-width:0;margin:0;padding:7px 10px;border-radius:8px}"
+        ".rft .act>*{flex:1 1 110px;text-align:center}"
+        ".rft .act a,.rft .act button{background:#eef1f4;color:#222;"
+        "border:1px solid #dfe3e8;text-decoration:none}"
+        ".rft .act button[onclick*=rf_del]{background:#fff;color:#c62828;"
+        "border-color:#c62828}"
         ".rfd button{flex:none;width:auto;margin:0;padding:6px 12px;"
         "font-size:13px;box-shadow:none}</style>");
 
@@ -721,17 +733,17 @@ class RfDevicesHtml : public Supla::HtmlElement {
     snprintf(buf, sizeof(buf), "</small><small>%d dBm, odebrano %lu</small>",
              v.rssi, static_cast<unsigned long>(v.frames));
     sender->send(v.heard ? buf : "</small>");
-    snprintf(buf, sizeof(buf), "<input id=\"rfm%d\" maxlength=\"%d\" value=\"",
+    snprintf(buf, sizeof(buf), "<div class=\"ren\"><input id=\"rfm%d\" maxlength=\"%d\" value=\"",
              i, RF_NAME_MAX);
     sender->send(buf);
     sender->sendSafe(d.name);
     sender->send("\" data-v=\"");
     sender->sendSafe(d.name);
-    sender->send("\"><br>");
+    sender->send("\">");
     sendButton(sender, "rf_ren", "Zmień nazwę", d.key, i);
-    sendButton(sender, "rf_del", "Usuń", d.key, i);
+    sender->send("</div><div class=\"act\">");
     if (!isTx(d) && !isVirtual(d)) {
-      sender->send("<br><a href=\"/zasieg?k=");
+      sender->send("<a href=\"/zasieg?k=");
       sendUrlPart(sender, d.key);
       sender->send("\">Ustaw antenę</a>");
     }
@@ -739,7 +751,8 @@ class RfDevicesHtml : public Supla::HtmlElement {
     if (txKeyFor(d.key, txKey, sizeof(txKey))) {
       sendButton(sender, "rf_tx", "Zrób nadajnik", d.key, i);
     }
-    sender->send("</details></div>");
+    sendButton(sender, "rf_del", "Usuń", d.key, i);
+    sender->send("</div></details></div>");
   }
 
   void sendDiscovered(Supla::WebSender *sender) {
@@ -1399,6 +1412,11 @@ void RfDevices::apply(int i, const RfEvent &ev) {
                                 : 0;
     if (event) {
       SUPLA_LOG_INFO("RF: BLE button '%s' press=%d", d.key, ev.press);
+      if (event == Supla::ON_HOLD) {
+        logEvent(LogLevel::Detail, "%s: przytrzymanie", d.name);
+      } else {
+        logEvent(LogLevel::Detail, "%s: wciśnięcie %dx", d.name, ev.press);
+      }
       l.button->fire(event);
       l.lastEvent = event;
       l.lastEventMs = now;
@@ -1427,6 +1445,7 @@ void RfDevices::apply(int i, const RfEvent &ev) {
       l.holdSent = true;
       l.clicks = 0;
       SUPLA_LOG_INFO("RF: button '%s' hold", d.key);
+      logEvent(LogLevel::Detail, "%s: przytrzymanie", d.name);
       l.button->fire(Supla::ON_HOLD);
       l.lastEvent = Supla::ON_HOLD;
       l.lastEventMs = now;
@@ -1837,16 +1856,18 @@ void RfDevices::healthTick(uint32_t now) {
   if (now - healthCheckMs < 5000) return;
   healthCheckMs = now;
   int n = 0;
+  int bad = 0;
   for (int i = 0; i < count; i++) {
     if (silent(i, now) ||
         isBatteryLow(live[i].batteryOk, live[i].batteryPct)) {
-      n++;
+      if (n++ == 0) bad = i;
     }
   }
   if ((n > 0) != (troubles > 0)) {
     SUPLA_LOG_INFO("RF: sensor alarm %s", n > 0 ? "on" : "off");
     if (n > 0) {
-      logEvent(LogLevel::Important, "Alarm czujników: do sprawdzenia %d", n);
+      logEvent(LogLevel::Important, "Alarm czujników: %s, %s", recs[bad].name,
+               silent(bad, now) ? "milczy" : "słaba bateria");
     } else {
       logEvent(LogLevel::Normal, "Alarm czujników ustąpił");
     }
@@ -2242,6 +2263,8 @@ void RfDevices::processRequests() {
     restorePending = false;
   }
   if (blockPending) {
+    logEvent(LogLevel::Normal, blockOn ? "Zablokowano: %s" : "Odblokowano: %s",
+             blockKey);
     if (!blockOn) {
       blockList.remove(blockKey);
     } else if (findDevice(blockKey) < 0) {
@@ -2417,9 +2440,27 @@ void RfDevices::handle(const RfEvent &ev) {
   int i = findDevice(ev.key);
   if (i < 0 && blockList.contains(ev.key)) return;
   remember(ev);
-  if (i >= 0) {
-    apply(i, ev);
+  if (i < 0) {
+    // Dopiero trzecia ramka, żeby przejeżdżające auta nie zapełniały dziennika
+    const DiscoveredDevice *d = findDiscovered(ev.key);
+    if (d && d->count == 3) {
+      logEvent(LogLevel::Detail, "Słychać niedodane: %s, zasięg %u %%", d->key,
+               rssiToPercent(d->rssi));
+    }
+    return;
   }
+  Live &l = live[i];
+  bool heard = l.heard;
+  bool hadData = l.hasData;
+  apply(i, ev);
+  if (l.button || !l.hasData) return;  // naciśnięcia zapisuje buttonTick
+  ReadingLog what = readingLog(heard, hadData, millis() - l.loggedMs);
+  if (what == ReadingLog::None) return;
+  l.loggedMs = millis();
+  logEvent(what == ReadingLog::Back ? LogLevel::Normal : LogLevel::Detail,
+           what == ReadingLog::Back ? "%s: znów słychać, %s, zasięg %u %%"
+                                    : "%s: %s, zasięg %u %%",
+           recs[i].name, l.summary, rssiToPercent(l.rssi));
 }
 
 void RfDevices::remember(const RfEvent &ev) {

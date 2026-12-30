@@ -14,6 +14,8 @@ namespace Gw {
 class PanelPage : public Supla::HtmlGenerator {
  public:
   void sendForm(Supla::WebSender *sender) override {
+    // Biblioteka zwęża formularz do 500 px
+    sender->send("<style>.form{max-width:960px}</style>");
     sender->send("<form id=\"cfgform\" method=\"post\"><div class=\"box\">");
     sender->sendCsrfField();
     sendSection(sender, Supla::HTML_SECTION_NETWORK);

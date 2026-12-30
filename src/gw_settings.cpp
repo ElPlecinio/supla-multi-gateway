@@ -37,7 +37,7 @@ class SettingsHtml : public Supla::HtmlElement {
       sender->send("\">");
     });
     int now = silentHours();
-    sender->labeledField("gwsilent", "Alarm, gdy czujnik milczy", [&]() {
+    sender->labeledField("gwsilent", "Alarm, gdy czujnik milczy ponad", [&]() {
       sender->selectTag("gwsilent", "gwsilent").body([&]() {
         for (int h : kHours) {
           char t[16];
@@ -57,15 +57,15 @@ class SettingsHtml : public Supla::HtmlElement {
     bool open = previewOpen();
     sender->labeledField("gwprev", "Hasło do panelu", [&]() {
       sender->selectTag("gwprev", "gwprev").body([&]() {
-        sender->selectOption(0, "od razu, także do podglądu", !open);
-        sender->selectOption(1, "dopiero przy zmianach", open);
+        sender->selectOption(0, "zawsze wymagane", !open);
+        sender->selectOption(1, "tylko przy zmianach", open);
       });
     });
     bool automatic = autoUpdate();
-    sender->labeledField("gwauto", "Nowa wersja programu", [&]() {
+    sender->labeledField("gwauto", "Aktualizacje programu", [&]() {
       sender->selectTag("gwauto", "gwauto").body([&]() {
-        sender->selectOption(0, "tylko pokaż w panelu", !automatic);
-        sender->selectOption(1, "zainstaluj sama w nocy", automatic);
+        sender->selectOption(0, "ręcznie, z panelu", !automatic);
+        sender->selectOption(1, "automatycznie w nocy", automatic);
       });
     });
   }

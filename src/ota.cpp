@@ -12,6 +12,7 @@
 #include <supla/storage/storage.h>
 
 #include "ble_receiver.h"
+#include "event_log.h"
 #include "rf_devices.h"
 #include "gw_settings.h"
 #include "online_update.h"
@@ -126,15 +127,26 @@ const char kHead[] =
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     "<title>Aktualizacja bramki</title><style>"
     "body{font:15px/1.5 Helvetica,Arial,sans-serif;background:#00d151;"
-    "margin:0;padding:20px 10px}"
-    "div{background:#fff;border-radius:10px;padding:10px 16px;"
-    "max-width:460px;margin:0 auto 14px}h3{font-weight:300;font-size:23px;"
-    "margin:4px 0}input{width:100%;box-sizing:border-box;font:inherit;"
-    "margin:6px 0;padding:6px}button{font:inherit;color:#fff;background:#000;"
-    "border:0;border-radius:10px;padding:10px 16px;margin:6px 0;"
-    "cursor:pointer}button:disabled{opacity:.4}progress{width:100%}"
-    ".back{display:block;color:#fff;background:#000;border-radius:10px;"
-    "padding:10px 16px;margin:6px 0;text-align:center;text-decoration:none}"
+    "color:#222;margin:0;padding:20px 10px 70px}"
+    "div{background:#fff;border-radius:10px;padding:14px 16px;"
+    "max-width:720px;margin:0 auto 12px;box-sizing:border-box}"
+    "h3{font-weight:300;font-size:23px;margin:0 0 6px}p{margin:6px 0}"
+    "p:empty{display:none}hr{border:0;border-top:1px solid #e6e8eb;"
+    "margin:14px 0 10px}small{display:block;color:#666;margin:6px 0 0}"
+    "input,button,.back{display:block;width:100%;box-sizing:border-box;"
+    "font:inherit;border-radius:10px;padding:11px 12px;margin:8px 0 0}"
+    "input{border:1px solid #ccc;background:#fff;color:#222}"
+    "input[type=file]{padding:6px;color:#666}"
+    "input::file-selector-button{font:inherit;border:0;border-radius:7px;"
+    "background:#e6e8eb;color:#222;padding:6px 12px;margin-right:10px;"
+    "cursor:pointer}"
+    "button,.back{color:#fff;background:#000;border:0;text-align:center;"
+    "text-decoration:none;cursor:pointer}button:disabled{opacity:.4}"
+    "[hidden]{display:none}progress{width:100%;margin-top:8px}"
+    "nav{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 10px;"
+    "background:#00d151}nav a{max-width:720px;margin:0 auto;"
+    "box-sizing:border-box}"
+    "nav .back{margin:0 auto}"
     "</style></head><body>";
 
 const char kPwdForm[] =
@@ -177,9 +189,9 @@ const char kUpload[] =
 const char kOnline[] =
     "<div><h3>Nowa wersja z internetu</h3><p id=\"on\">Sprawdzam...</p>"
     "<progress id=\"og\" value=\"0\" max=\"100\" hidden></progress>"
-    "<button id=\"oi\" onclick=\"on2('instaluj')\" hidden>Zainstaluj</button> "
+    "<button id=\"oi\" onclick=\"on2('instaluj')\" hidden>Zainstaluj</button>"
     "<button id=\"oc\" onclick=\"on2('sprawdz')\">Sprawdź teraz</button>"
-    "<p>Bramka sprawdza sama codziennie po 3 w nocy.</p></div>"
+    "<small>Bramka sprawdza sama codziennie po 3 w nocy.</small></div>"
     "<script>var od=0;function on1(){fetch('/update/online',"
     "{cache:'no-store'}).then(function(r){return r.json();})"
     ".then(function(j){var busy=j.stan>0,t;"
@@ -205,7 +217,7 @@ const char kCopy[] =
     "<div><h3>Kopia ustawień</h3><p>W pliku jest lista urządzeń z nazwami i "
     "numerami kanałów oraz czarna lista. Nie ma w nim haseł, WiFi ani konta "
     "Supla.</p><a class=\"back\" href=\"/kopia\">Zapisz kopię na "
-    "komputerze</a><p>Wczytanie kopii zastąpi obecną listę urządzeń.</p>"
+    "komputerze</a><hr><p>Wczytanie kopii zastąpi obecną listę urządzeń.</p>"
     "<input type=\"file\" id=\"cf\" accept=\".gwk\">"
     "<button id=\"cb\" onclick=\"cp()\">Wczytaj kopię</button>"
     "<p id=\"cm\"></p></div><script>function cp(){var x=cf.files[0];"
@@ -251,7 +263,7 @@ void sendPage() {
            "Potem zalogujesz się jako <b>admin</b> i tym hasłem.</p>");
   }
   s += kPwdForm;
-  s += F("<div><a class=\"back\" href=\"/\">Wróć do panelu</a></div></body></html>");
+  s += F("<nav><a class=\"back\" href=\"/\">Wróć do panelu</a></nav></body></html>");
   srv->sendHeader("X-Frame-Options", "DENY");
   srv->sendHeader("Cache-Control", "no-store");
   srv->send(200, "text/html; charset=utf-8", s);
@@ -275,6 +287,7 @@ void handlePassword() {
     return;
   }
   cfg->commit();
+  logEvent(LogLevel::Normal, "Zmieniono hasło bramki");
   srv->send(200, "text/plain; charset=utf-8", "Hasło zapisane.");
 }
 
@@ -284,6 +297,7 @@ void fail(const char *msg) {
   ledOta(false);
   bleReceiver.resume();
   SUPLA_LOG_ERROR("OTA: %s", error);
+  logEvent(LogLevel::Important, "Nie wgrano programu z pliku: %s", error);
 }
 
 // Kolejne kawałki pliku; serwer woła to w trakcie odbierania
@@ -348,6 +362,7 @@ void handleDone() {
               "Wgrane. Bramka uruchamia się ponownie, strona odświeży się "
               "sama za kilkanaście sekund.");
     SUPLA_LOG_INFO("OTA: done, restart");
+    logEvent(LogLevel::Normal, "Wgrano program z pliku");
     SuplaDevice.scheduleSoftRestart(1500);
   }
   allowed = false;
@@ -407,6 +422,7 @@ void sendCopy() {
     srv->setContentLength(len);
     srv->send(200, "application/octet-stream", "");
     srv->sendContent(reinterpret_cast<const char *>(buf), len);
+    logEvent(LogLevel::Detail, "Pobrano kopię ustawień");
   }
   heap_caps_free(buf);
 }
@@ -448,6 +464,7 @@ void handleCopyDone() {
   } else if (copyBuf && !copyTooBig &&
              rfDevices.requestRestore(copyBuf, copyLen)) {
     copyBuf = nullptr;  // bufor przejęła lista urządzeń
+    logEvent(LogLevel::Normal, "Wczytano kopię ustawień");
     srv->send(200, "text/plain; charset=utf-8",
               "Kopia przyjęta. Bramka uruchamia się ponownie, strona odświeży "
               "się sama za kilkanaście sekund.");

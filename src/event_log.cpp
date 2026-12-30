@@ -9,6 +9,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "rf_devices.h"
+
 namespace Gw {
 namespace {
 
@@ -20,8 +22,8 @@ struct Entry {
   char text[102];
 };
 
-constexpr uint32_t kMagic = 0x474C4F31;
-constexpr int kKept = 12;
+constexpr uint32_t kMagic = 0x474C4F32;
+constexpr int kKept = 30;
 
 struct Kept {
   uint32_t magic;
@@ -55,18 +57,21 @@ const char kPage[] =
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     "<title>Dziennik bramki</title><style>"
     "body{font:15px/1.5 Helvetica,Arial,sans-serif;background:#00d151;"
-    "margin:0;padding:20px 10px}"
+    "margin:0;padding:20px 10px 70px}"
     ".b{background:#fff;border-radius:10px;padding:10px 16px;"
-    "max-width:640px;margin:0 auto}h3{font-weight:300;font-size:23px;"
+    "max-width:960px;box-sizing:border-box;margin:0 auto}h3{font-weight:300;font-size:23px;"
     "margin:4px 0}table{width:100%;border-collapse:collapse;font-size:14px}"
     "td{border-top:1px solid #e6e8eb;padding:5px 6px 5px 0;"
     "vertical-align:top;overflow-wrap:anywhere}td:first-child{"
     "white-space:nowrap;color:#666}.l2{color:#c62828;font-weight:bold}"
     ".l0{color:#666}.hide .l0{display:none}"
     "a{display:block;color:#fff;background:#000;border-radius:10px;"
-    "padding:10px 16px;margin:6px 0;text-align:center;text-decoration:none}"
+    "padding:11px 12px;text-align:center;text-decoration:none}"
+    "nav{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 10px;"
+    "background:#00d151}nav a{max-width:960px;margin:0 auto;"
+    "box-sizing:border-box}"
     "</style></head><body><div class=\"b\" id=\"b\"><h3>Dziennik bramki</h3>"
-    "<a href=\"/\">Wróć do panelu</a><label><input type=\"checkbox\" checked "
+    "<label><input type=\"checkbox\" checked "
     "onchange=\"b.className=this.checked?'b':'b hide'\"> pokaż drobne "
     "zdarzenia</label><table>";
 
@@ -124,10 +129,10 @@ void sendLog() {
       out = "";
     }
   }
-  char tail[200];
+  char tail[256];
   snprintf(tail, sizeof(tail),
            "</table><p>Miejsca na %u wpisów. Pominięte z braku pamięci: %lu."
-           "</p></div></body></html>",
+           "</p></div><nav><a href=\"/\">Wróć do panelu</a></nav></body></html>",
            static_cast<unsigned>(capacity),
            static_cast<unsigned long>(skipped));
   out += tail;
@@ -170,6 +175,7 @@ void logEvent(LogLevel level, const char *fmt, ...) {
   va_start(args, fmt);
   vsnprintf(e.text, sizeof(e.text), fmt, args);
   va_end(args);
+  e.text[utf8Trim(e.text, strlen(e.text))] = '\0';
   portENTER_CRITICAL(&mux);
   put(e);
   if (level != LogLevel::Detail && kept.magic == kMagic) {
@@ -183,6 +189,8 @@ void logLoop() {
   static uint32_t last = 0;
   static bool wifi = false;
   static bool supla = false;
+  static uint32_t suplaLost = 0;  // 0 = pierwsze połączenie po starcie
+  static uint32_t status = 0;
   if (millis() - last < 1000) return;
   last = millis();
   bool w = WiFi.status() == WL_CONNECTED;
@@ -199,12 +207,28 @@ void logLoop() {
   if (s != supla) {
     supla = s;
     if (s) {
-      logEvent(LogLevel::Normal, "Połączono z Suplą");
+      if (suplaLost) {
+        logEvent(LogLevel::Normal, "Połączono z Suplą po przerwie %lu s",
+                 static_cast<unsigned long>((last - suplaLost) / 1000));
+      } else {
+        logEvent(LogLevel::Normal, "Połączono z Suplą");
+      }
     } else if (SuplaDevice.getCurrentStatus() == STATUS_SOFTWARE_RESET) {
       logEvent(LogLevel::Normal, "Planowy restart bramki");
     } else {
+      suplaLost = last | 1;
       logEvent(LogLevel::Important, "Utracono połączenie z Suplą");
     }
+  }
+  if (last - status >= 60 * 60000UL) {
+    status = last;
+    int dbm = WiFi.RSSI();
+    logEvent(LogLevel::Detail,
+             "Stan: działa %lu godz., WiFi %d %%, wolny RAM %u KB",
+             static_cast<unsigned long>(last / 3600000UL),
+             w ? rssiToPercent(dbm) : 0,
+             static_cast<unsigned>(heap_caps_get_free_size(
+                 MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) / 1024));
   }
 }
 

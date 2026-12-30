@@ -182,6 +182,7 @@ class RfDevices {
     int8_t batteryPct = -1;
     int16_t rssi = 0;
     uint32_t frames = 0;
+    uint32_t loggedMs = 0;     // ostatni odczyt w dzienniku
     char summary[128] = {};
   };
 

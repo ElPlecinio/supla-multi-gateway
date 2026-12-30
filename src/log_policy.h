@@ -22,4 +22,25 @@ constexpr size_t logCapacity(size_t freePsram, size_t entrySize) {
   return n > 600 ? 600 : n;
 }
 
+constexpr uint32_t kReadingLogMs = 60 * 60000UL;
+
+// Czy zapisać odczyt czujnika: pierwszy po starcie, po przerwie i co godzinę
+enum class ReadingLog : uint8_t { None, First, Back, Hourly };
+constexpr ReadingLog readingLog(bool heardBefore, bool hadData,
+                                uint32_t sinceLogMs) {
+  if (!heardBefore) return ReadingLog::First;
+  if (!hadData) return ReadingLog::Back;
+  return sinceLogMs >= kReadingLogMs ? ReadingLog::Hourly : ReadingLog::None;
+}
+
+// Długość tekstu bez uciętej na końcu polskiej litery (UTF-8)
+constexpr size_t utf8Trim(const char *s, size_t len) {
+  size_t i = len;
+  while (i > 0 && (static_cast<uint8_t>(s[i - 1]) & 0xC0) == 0x80) i--;
+  if (i == 0) return 0;
+  uint8_t lead = static_cast<uint8_t>(s[i - 1]);
+  size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+  return len - (i - 1) < need ? i - 1 : len;
+}
+
 }  // namespace Gw

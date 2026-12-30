@@ -157,6 +157,8 @@ bool readFeed() {
                      r.version[0] ? r.version : "none");
       if (r.version[0]) {
         logEvent(LogLevel::Normal, "Jest nowa wersja programu: %s", r.version);
+      } else {
+        logEvent(LogLevel::Detail, "Sprawdzono aktualizacje, brak nowszej");
       }
     }
   }
@@ -234,7 +236,7 @@ void endWrite(const char *errorText) {
   } else {
     state = NetUpdate::Done;
     SUPLA_LOG_INFO("Update: %s written, restart", offer.version);
-    logEvent(LogLevel::Important, "Zainstalowano wersję %s", offer.version);
+    logEvent(LogLevel::Normal, "Zainstalowano wersję %s", offer.version);
     SuplaDevice.scheduleSoftRestart(1500);
   }
 }

@@ -28,6 +28,19 @@ class PanelPage : public Supla::HtmlGenerator {
     sender->send("</form>");
   }
 
+  // Przypięte do dołu ekranu, żeby nie przewijać całej strony
+  void sendSubmitButton(Supla::WebSender *sender) override {
+    sender->send(
+        "<style>.gwsave{position:sticky;bottom:0;z-index:5;display:flex;"
+        "gap:8px;padding:8px 0;background:#00d151}"
+        ".gwsave button{flex:1;width:auto;min-width:0;margin:0;"
+        "padding:10px 8px;font-size:15px;line-height:1.3}</style>"
+        "<div class=\"gwsave\"><button type=\"submit\">Zapisz</button>"
+        "<button type=\"button\" onclick=\"saveAndReboot();\">"
+        "Zapisz i uruchom ponownie</button></div>"
+        "<input type=\"hidden\" name=\"rbt\" value=\"0\">");
+  }
+
  private:
   static void sendSection(Supla::WebSender *sender,
                           Supla::HtmlSection section) {

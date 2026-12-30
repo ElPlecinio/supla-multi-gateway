@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.5",
-  "plik": "bramka-s3-0.7.5.bin",
-  "rozmiar": 2547136,
-  "sha256": "8c24c977b120740060434d878173f477801175952ace1d4c0f874e6bece65b37",
-  "opis": "Lista „Kiedyś widziane”: niedodane urządzenia z datami, liczba wpisów do ustawienia."
+  "wersja": "0.7.6",
+  "plik": "bramka-s3-0.7.6.bin",
+  "rozmiar": 2547616,
+  "sha256": "a89158cc029cea9a216519e1ffa88ed968194f20069b6f5c5ae6fe2bb63040a9",
+  "opis": "Przyciski zapisu zawsze widoczne na dole ekranu, kroki 1/2 i 2/2 przy aktualizacji."
 }

@@ -29,6 +29,7 @@
 
 #include "auto_add.h"
 #include "block_list.h"
+#include "cloud_sync.h"
 #include "list_io.h"
 #include "device_room.h"
 #include "backup_file.h"
@@ -306,6 +307,26 @@ class RfDevicesHtml : public Supla::HtmlElement {
     sender->send("</div><script>rfFold();</script>");
   }
 
+  // Same kafelki, bez przycisków, kluczy i tokenu
+  void sendPreview(Supla::WebSender *sender) {
+    int n = rfDevices.deviceCount();
+    if (n == 0) sender->send("<p>Nie ma jeszcze urządzeń.</p>");
+    for (const auto &g : GROUPS) {
+      bool any = false;
+      for (int i = 0; i < n; i++) {
+        if (groupBand(rfDevices.device(i).band) != g.band) continue;
+        if (!any) {
+          sender->send("<h4>");
+          sender->send(g.title);
+          sender->send("</h4><div class=\"rfg\">");
+          any = true;
+        }
+        sendTile(sender, i, true);
+      }
+      if (any) sender->send("</div>");
+    }
+  }
+
   // Zawartość sekcji RF; także odpowiedź na GET /rf
   void sendBox(Supla::WebSender *sender) {
     static uint32_t bootId = esp_random() % 1000000000UL;
@@ -477,10 +498,11 @@ class RfDevicesHtml : public Supla::HtmlElement {
       sender->send("</div>");
       sender->send("</details>");
     }
-    char buf[96];
+    char buf[176];
     snprintf(buf, sizeof(buf),
-             "<p>Wolnych kanałów: %d. Po usunięciu skasuj też kanały w "
-             "Supla Cloud.</p>",
+             "<p>Wolnych kanałów: %d. Po usunięciu tutaj skasuj też "
+             "kanały w Supla Cloud. Usunięte w Supla Cloud znikają też "
+             "stąd.</p>",
              rfDevices.freeChannels());
     sender->send(buf);
   }
@@ -504,7 +526,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
     sender->send(buf);
   }
 
-  void sendTile(Supla::WebSender *sender, int i) {
+  void sendTile(Supla::WebSender *sender, int i, bool readOnly = false) {
     const DeviceRec &d = rfDevices.device(i);
     DeviceView v = rfDevices.view(i);
     char buf[192];
@@ -558,7 +580,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
       sendBar(sender, rangeClass(pct), pct);
     } else if (sender433) {
       sender->send("<small>nadaje kod pilota na 433 MHz</small>");
-      sendButton(sender, "rf_send", "Nadaj teraz", d.key, i);
+      if (!readOnly) sendButton(sender, "rf_send", "Nadaj teraz", d.key, i);
     } else {
       sender->send("<small>brak odczytu od uruchomienia</small>");
     }
@@ -573,6 +595,11 @@ class RfDevicesHtml : public Supla::HtmlElement {
                          ? "<small class=\"msg\">bateria: słaba</small>"
                          : "<small>bateria: dobra</small>");
       }
+    }
+
+    if (readOnly) {
+      sender->send("</div>");
+      return;
     }
 
     // Rzeczy potrzebne rzadko; stan zwinięcia pamięta przeglądarka
@@ -901,15 +928,17 @@ void RfDevices::createChannels() {
   const uint32_t ram = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
   size_t before = heap_caps_get_free_size(ram);
   heap_caps_malloc_extmem_enable(0);
-  auto alarmSensor = new Supla::Sensor::VirtualBinary();
-  auto ach = alarmSensor->getChannel();
-  if (!ach->setChannelNumber(RF_CH_ALARM)) {
-    SUPLA_LOG_ERROR("RF: cannot set channel number %d", RF_CH_ALARM);
+  if (!syncSkipped(RF_CH_ALARM)) {
+    auto alarmSensor = new Supla::Sensor::VirtualBinary();
+    auto ach = alarmSensor->getChannel();
+    if (!ach->setChannelNumber(RF_CH_ALARM)) {
+      SUPLA_LOG_ERROR("RF: cannot set channel number %d", RF_CH_ALARM);
+    }
+    ach->setDefaultFunction(SUPLA_CHANNELFNC_ALARMARMAMENTSENSOR);
+    ach->setFlag(SUPLA_CHANNEL_FLAG_ALWAYS_ALLOW_CHANNEL_DELETION);
+    alarmSensor->setInitialCaption("Alarm czujników");
+    alarm = alarmSensor;
   }
-  ach->setDefaultFunction(SUPLA_CHANNELFNC_ALARMARMAMENTSENSOR);
-  ach->setFlag(SUPLA_CHANNEL_FLAG_ALWAYS_ALLOW_CHANNEL_DELETION);
-  alarmSensor->setInitialCaption("Alarm czujników");
-  alarm = alarmSensor;
   int channels = 0;
   for (int i = 0; i < count; i++) {
     createElements(i);
@@ -932,6 +961,7 @@ void RfDevices::createElements(int i) {
   for (int c = 0; c < d.nch; c++) {
     ChKind kind = static_cast<ChKind>(d.ch[c].kind);
     Supla::Element *el = nullptr;
+    if (syncSkipped(d.ch[c].number)) continue;
     switch (kind) {
       case ChKind::TempHumi:
         el = new Supla::Sensor::VirtualThermHygroMeter();
@@ -1426,11 +1456,57 @@ bool RfDevices::doRemove(const char *key) {
   if (!save()) {
     return false;
   }
+  for (int c = 0; c < gone.nch; c++) syncForget(gone.ch[c].number);
   SUPLA_LOG_INFO("RF: removed '%s'", key);
   // Żeby auto dodawanie nie przywróciło go po chwili
   if (!isTx(gone)) blockList.add(gone.key, gone.name);
   logEvent(LogLevel::Normal, "Usunięto urządzenie: %s", gone.name);
   return true;
+}
+
+// Kanały usunięte w Supla Cloud. Urządzenie bez kanałów znika z listy, a gdy
+// jakieś zostały, traci tylko te usunięte.
+bool RfDevices::removeDeleted(const ChanSet &deleted) {
+  bool changed = false;
+  for (int i = count - 1; i >= 0; i--) {
+    DeviceRec &r = recs[i];
+    int left = 0;
+    for (int c = 0; c < r.nch; c++) left += !deleted.has(r.ch[c].number);
+    if (left == r.nch) continue;
+    if (left == 0) {
+      logEvent(LogLevel::Normal, "Usunięto w Supla Cloud: %s", r.name);
+      char key[RF_KEY_MAX + 1];
+      strlcpy(key, r.key, sizeof(key));
+      changed |= doRemove(key);
+      continue;
+    }
+    logEvent(LogLevel::Normal, "%s: usunięto w Supla Cloud %d z %d kanałów",
+             r.name, r.nch - left, r.nch);
+    int to = 0;
+    for (int c = 0; c < r.nch; c++) {
+      if (deleted.has(r.ch[c].number)) {
+        if (live[i].el[c]) live[i].el[c]->purgeConfig();
+        continue;
+      }
+      r.ch[to] = r.ch[c];
+      live[i].el[to++] = live[i].el[c];
+    }
+    for (int c = to; c < r.nch; c++) {
+      r.ch[c] = ChannelRec();
+      live[i].el[c] = nullptr;
+    }
+    r.nch = to;
+    changed |= save();
+  }
+  return changed;
+}
+
+void RfDevices::syncWithCloud(uint32_t now) {
+  if (restartAtMs) return;
+  ChanSet deleted;
+  if (!syncTick(&deleted)) return;
+  if (!deleted.empty()) removeDeleted(deleted);
+  scheduleRestart(now);
 }
 
 // Nazwa w Supli zostaje: bramka nadaje ją tylko przy tworzeniu kanału
@@ -1544,6 +1620,7 @@ bool RfDevices::doRestore() {
       writeListBackup(kBlockBackup, dev + devLen, blockLen);
     }
     frozen = true;
+    syncForget(-1);
     SUPLA_LOG_INFO("RF: lists restored from user file");
   } else {
     save();  // plik mógł zostać ucięty, wraca bieżąca lista
@@ -1874,6 +1951,10 @@ void RfDevices::sendWebBox(Supla::WebSender *sender) {
   }
 }
 
+void RfDevices::sendPreview(Supla::WebSender *sender) {
+  if (webSection) webSection->sendPreview(sender);
+}
+
 int RfDevices::findDevice(const char *key) const {
   for (int i = 0; i < count; i++) {
     if (strcmp(recs[i].key, key) == 0) return i;
@@ -1890,6 +1971,7 @@ void RfDevices::loop() {
   autoAddTick(now);
   pairTick(now);
   healthTick(now);
+  syncWithCloud(now);
   for (int i = 0; i < count; i++) {
     Live &l = live[i];
     if (l.button && l.lastFrameMs) {

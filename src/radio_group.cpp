@@ -7,6 +7,7 @@
 #include <supla/protocol/supla_srpc.h>
 
 #include "config.h"
+#include "cloud_sync.h"
 #include "event_log.h"
 
 namespace Gw {
@@ -136,6 +137,7 @@ void radioGroupsCreate() {
                                           "Auto dodawanie 433",
                                           "Auto dodawanie 868"};
   for (int i = 0; i < 3; i++) {
+    if (syncSkipped(RF_CH_SWITCH + i)) continue;
     groups[i].sw =
         new RadioSwitch(i + 1, kNames[i], kCaptions[i], RF_CH_SWITCH + i);
   }

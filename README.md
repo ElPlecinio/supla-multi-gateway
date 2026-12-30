@@ -12,8 +12,8 @@ Co obsługuje:
 - **nadawanie na 433 MHz**: przycisk w Supli, który powtarza kod pilota
 
 To projekt hobbystyczny, nadal w budowie. Nie jest powiązany z firmą AC Software.
-W wersji 0.7.3 aktualizacja z internetu nie była jeszcze sprawdzona na prawdziwym
-sprzęcie.
+Aktualizacja z internetu i usuwanie urządzeń z poziomu Supla Cloud (nowe w 0.7.4)
+nie były jeszcze sprawdzone na prawdziwym sprzęcie.
 
 ## Jak to działa
 
@@ -67,6 +67,14 @@ dioda stanu (GPIO2, przez rezystor). Bluetooth i WiFi są w samej płytce.
 1. Zbuduj i wgraj program przez USB: `pio run -e s3 -t upload` (PlatformIO).
 2. Połącz się z siecią WiFi, którą nadaje bramka, i otwórz `http://192.168.4.1`.
 3. Ustaw hasło panelu, a potem WiFi i dane konta Supla.
+
+Hasło chroni cały panel. W „Konfiguracji bramki” można ustawić, żeby pytała o nie
+dopiero przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
+
+## Usuwanie urządzeń
+
+Po usunięciu kanału w Supla Cloud bramka usuwa urządzenie także u siebie i wpisuje
+je na czarną listę, żeby samo nie wróciło. Odblokujesz je w panelu.
 
 ## Aktualizacje
 

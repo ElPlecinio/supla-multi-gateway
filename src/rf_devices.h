@@ -12,6 +12,7 @@
 
 #include "config.h"
 #include "rf_receiver.h"
+#include "sync_rules.h"
 
 namespace Supla {
 class WebSender;
@@ -108,6 +109,8 @@ class RfDevices {
   Supla::HtmlElement *webElement() const;
   // Sama sekcja urządzeń radiowych (lekka odpowiedź dla auto-odświeżania)
   void sendWebBox(Supla::WebSender *sender);
+  // Kafelki bez przycisków i kluczy, do podglądu bez hasła
+  void sendPreview(Supla::WebSender *sender);
   void handle(const RfEvent &ev);
   void loop();
 
@@ -190,6 +193,8 @@ class RfDevices {
   bool doAdd(const char *key, const char *name);
   bool doAddTx(const char *pilotKey);
   bool doRemove(const char *key);
+  bool removeDeleted(const ChanSet &deleted);
+  void syncWithCloud(uint32_t now);
   void doRename(const char *key, const char *name);
   void doReplace(const char *oldKey, const char *newKey);
   bool doRestore();

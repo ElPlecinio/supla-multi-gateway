@@ -25,12 +25,14 @@
 #include "ble_receiver.h"
 #include "config.h"
 #include "fram_i2c_storage.h"
+#include "cloud_sync.h"
 #include "event_log.h"
 #include "gw_settings.h"
 #include "panel_page.h"
 #include "tx433.h"
 #include "online_update.h"
 #include "ota.h"
+#include "preview.h"
 #include "radio_group.h"
 #include "rf_devices.h"
 #include "rf_receiver.h"
@@ -283,12 +285,14 @@ void setup() {
   Gw::ledCreateHtml();
 
   // Kanały Supli: urządzenia radiowe dodane na stronie ("Dodaj")
+  Gw::syncLoad();
   Gw::radioGroupsCreate();
   Gw::rfDevices.createChannels();
   Gw::rfDevices.createWebElements();
   suplaServer.getServerPtr()->addHandler(new LowMemGuard());
   Gw::otaBegin(suplaServer.getServerPtr());
   Gw::logPageBegin(suplaServer.getServerPtr());
+  Gw::previewBegin(suplaServer.getServerPtr());
   // GET /rf: sama sekcja urządzeń radiowych dla auto-odświeżania strony
   suplaServer.getServerPtr()->on("/rf", HTTP_GET, []() {
     Supla::EspSender sender(suplaServer.getServerPtr());
@@ -307,6 +311,8 @@ void setup() {
 
   // Kanały urządzeń radiowych można kasować w Supla Cloud
   SuplaDevice.addFlags(SUPLA_DEVICE_FLAG_ALWAYS_ALLOW_CHANNEL_DELETION);
+  // Kanał usunięty w Supla Cloud ma zniknąć także z bramki
+  Gw::syncBegin();
   // Przycisk dodawania podurządzeń w Supla Cloud
   SuplaDevice.addFlags(SUPLA_DEVICE_FLAG_CALCFG_SUBDEVICE_PAIRING);
   static PairingHandler pairingHandler;

@@ -13,7 +13,9 @@
 
 #include "ble_receiver.h"
 #include "rf_devices.h"
+#include "gw_settings.h"
 #include "online_update.h"
+#include "preview.h"
 #include <esp_heap_caps.h>
 #include "rgb_led.h"
 #include "config.h"
@@ -100,6 +102,16 @@ bool guard(WebServer &server, Middleware::Callback next) {
       return true;
     case Access::Login:
       break;
+  }
+  // Sam podgląd bez hasła, jeśli właściciel tak ustawił. Przeglądarka, która
+  // już się logowała, dostaje pytanie o hasło i odpowiada na nie sama.
+  if (server.method() == HTTP_GET && previewOpen() && hostOk() &&
+      !server.hasHeader("Authorization") && !server.hasArg("panel")) {
+    if (uri == "/podglad") return next();
+    if (uri == "/") {
+      previewSendPage();
+      return true;
+    }
   }
   server.requestAuthentication(
       DIGEST_AUTH, kRealm,

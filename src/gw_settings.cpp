@@ -16,6 +16,7 @@ namespace {
 
 constexpr const char *kSilentKey = "gw_silent_h";
 constexpr const char *kAutoKey = "gw_autoupd";
+constexpr const char *kPreviewKey = "gw_preview";
 constexpr int kNameMax = 60;
 const int kHours[] = {2, 6, 12, 24, 48};
 
@@ -44,6 +45,13 @@ class SettingsHtml : public Supla::HtmlElement {
         }
       });
     });
+    bool open = previewOpen();
+    sender->labeledField("gwprev", "Hasło do panelu", [&]() {
+      sender->selectTag("gwprev", "gwprev").body([&]() {
+        sender->selectOption(0, "od razu, także do podglądu", !open);
+        sender->selectOption(1, "dopiero przy zmianach", open);
+      });
+    });
     bool automatic = autoUpdate();
     sender->labeledField("gwauto", "Nowa wersja programu", [&]() {
       sender->selectTag("gwauto", "gwauto").body([&]() {
@@ -66,6 +74,10 @@ class SettingsHtml : public Supla::HtmlElement {
       if (cfg) cfg->setInt8(kAutoKey, atoi(value) == 1 ? 1 : 0);
       return true;
     }
+    if (strcmp(key, "gwprev") == 0) {
+      if (cfg) cfg->setInt8(kPreviewKey, atoi(value) == 1 ? 1 : 0);
+      return true;
+    }
     if (strcmp(key, "gwsilent") == 0) {
       int v = atoi(value);
       for (int h : kHours) {
@@ -80,6 +92,12 @@ class SettingsHtml : public Supla::HtmlElement {
 }  // namespace
 
 void settingsCreateHtml() { new SettingsHtml(); }
+
+bool previewOpen() {
+  int8_t v = 0;
+  auto cfg = Supla::Storage::ConfigInstance();
+  return cfg && cfg->getInt8(kPreviewKey, &v) && v == 1;
+}
 
 bool autoUpdate() {
   int8_t v = 0;

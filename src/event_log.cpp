@@ -191,7 +191,7 @@ void logLoop() {
     if (w) {
       logEvent(LogLevel::Normal, "Połączono z WiFi, kanał %d, sygnał %d dBm",
                static_cast<int>(WiFi.channel()), static_cast<int>(WiFi.RSSI()));
-    } else {
+    } else if (SuplaDevice.getCurrentStatus() != STATUS_SOFTWARE_RESET) {
       logEvent(LogLevel::Important, "Utracono połączenie z WiFi");
     }
   }
@@ -200,6 +200,8 @@ void logLoop() {
     supla = s;
     if (s) {
       logEvent(LogLevel::Normal, "Połączono z Suplą");
+    } else if (SuplaDevice.getCurrentStatus() == STATUS_SOFTWARE_RESET) {
+      logEvent(LogLevel::Normal, "Planowy restart bramki");
     } else {
       logEvent(LogLevel::Important, "Utracono połączenie z Suplą");
     }

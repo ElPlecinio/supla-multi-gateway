@@ -7,6 +7,8 @@ namespace Gw {
 void settingsCreateHtml();
 // Po ilu godzinach ciszy czujnika włączyć alarm
 int silentHours();
+// Czy odczyty widać bez hasła
+bool previewOpen();
 // Czy nocne sprawdzenie ma od razu instalować nową wersję
 bool autoUpdate();
 

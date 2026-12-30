@@ -1,0 +1,418 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "rf_receiver.h"
+
+#include <ArduinoJson.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <rtl_433_ESP.h>
+#include <supla/log_wrapper.h>
+
+#include "tx433.h"
+
+#ifndef RF_MODULE_FREQUENCY
+#define RF_MODULE_FREQUENCY 433.92
+#endif
+
+namespace Gw {
+
+RfReceiver rfReceiver;
+
+namespace {
+
+constexpr int kJsonMax = 512;
+constexpr int kQueueLen = 16;
+
+struct RawMsg {
+  char json[kJsonMax];
+};
+
+rtl_433_ESP rf;
+char rfMessageBuffer[kJsonMax];
+QueueHandle_t rawQueue = nullptr;
+
+void onRtl433Message(char *message) {
+  // Fałszywe "Audiovox" z pilotów 24-bitowych: przy trzymaniu przycisku
+  // biblioteka zgłasza je po kilka razy i zapychała kolejkę, przez co ramka
+  // z decodeFixedCode() przepadała. Odrzucamy je już tutaj.
+  if (message && strstr(message, "\"Audiovox-PROOE3B\"")) {
+    return;
+  }
+  rfReceiver.pushRaw(message);
+}
+
+// Piloty ze stałym kodem (EV1527, PT2262 i zgodne): 24 bity PWM + impuls
+// synchronizacji z długą przerwą, powtarzane przy trzymaniu przycisku.
+// Biblioteka część z nich odrzuca albo bierze za inne urządzenie, dlatego
+// dekodujemy je sami z surowych impulsów. Zwraca true, gdy ten sam kod
+// wystąpił co najmniej 2 razy w jednym nadaniu.
+constexpr int kFixedBits = 24;
+
+// times: zmierzone czasy impulsów, potrzebne do ponownego nadania
+bool decodeFixedCode(const int *pulse, const int *gap, int n, uint32_t *out,
+                     FixedCode *times) {
+  uint32_t candidate = 0;
+  int repeats = 0;
+  int start = 0;
+  for (int i = 0; i < n; i++) {
+    // przerwa synchronizacji (albo koniec nadania) zamyka ramkę
+    bool last = (i == n - 1);
+    if (!last && gap[i] < 4 * (pulse[start] + gap[start]) && i != start) {
+      continue;
+    }
+    if (!last && i == start && gap[i] < 4000) {
+      continue;
+    }
+    int len = i - start;  // bity przed impulsem synchronizacji
+    if (len == kFixedBits) {
+      long sum = 0;
+      for (int k = start; k < i; k++) {
+        sum += pulse[k] + gap[k];
+      }
+      long avg = sum / len;
+      bool ok = avg > 400 && avg < 4000;
+      uint32_t code = 0;
+      long sumShort = 0;
+      for (int k = start; ok && k < i; k++) {
+        long t = pulse[k] + gap[k];
+        sumShort += pulse[k] < gap[k] ? pulse[k] : gap[k];
+        ok = t > avg * 6 / 10 && t < avg * 14 / 10;
+        code = (code << 1) | (pulse[k] > gap[k] ? 1u : 0u);
+      }
+      if (ok && code != 0 && code != 0xFFFFFFu) {
+        if (repeats > 0 && code == candidate) {
+          repeats++;
+        } else {
+          candidate = code;
+          repeats = 1;
+        }
+        // Ostatnia przerwa w nadaniu jest ucięta, więc bierzemy wcześniejszą
+        if (!last && gap[i] >= 3000 && gap[i] <= 32000) {
+          times->gapUs = static_cast<uint16_t>(gap[i]);
+        }
+        if (repeats >= 2) {
+          *out = code;
+          times->code = code;
+          times->shortUs = static_cast<uint16_t>(sumShort / len);
+          times->longUs = static_cast<uint16_t>((sum - sumShort) / len);
+          if (!times->gapUs) {
+            times->gapUs = static_cast<uint16_t>(
+                times->shortUs < 1000 ? 31 * times->shortUs : 31000);
+          }
+          return true;
+        }
+      }
+    }
+    start = i + 1;
+  }
+  return false;
+}
+
+// Wołane z zadania dekodera biblioteki, po jej własnych dekoderach
+void onRawPulses(const int *pulse, const int *gap, unsigned int count,
+                 unsigned long duration, int rssi) {
+  const int n = static_cast<int>(count);
+  if (n < 16) {
+    return;
+  }
+  char json[kJsonMax];
+  uint32_t code = 0;
+  FixedCode times;
+  if (decodeFixedCode(pulse, gap, n, &code, &times)) {
+    txLearn(times);
+    snprintf(json, sizeof(json),
+             "{\"model\":\"Pilot\",\"code\":\"%06lX\",\"rssi\":%d,"
+             "\"dur_ms\":%lu}",
+             static_cast<unsigned long>(code), rssi,
+             static_cast<unsigned long>(duration / 1000));
+    rfReceiver.pushRaw(json);
+    return;
+  }
+  // Mocny, nierozpoznany sygnał: próbka impulsów do logu, najwyżej co 1 s
+  static uint32_t lastDumpMs = 0;
+  uint32_t now = millis();
+  if (rssi < -70 || (lastDumpMs != 0 && now - lastDumpMs < 1000)) {
+    return;
+  }
+  lastDumpMs = now;
+  int pos = snprintf(json, sizeof(json),
+                     "{\"rssi\":%d,\"n\":%d,\"raw\":\"", rssi, n);
+  for (int i = 0; i < n && pos < kJsonMax - 32; i++) {
+    pos += snprintf(json + pos, sizeof(json) - pos, "+%d-%d", pulse[i], gap[i]);
+  }
+  snprintf(json + pos, sizeof(json) - pos, "\"}");
+  rfReceiver.pushRaw(json);
+}
+
+// Dopisuje "/wartość" pola JSON do klucza (liczba albo tekst)
+void appendField(char *key, size_t keySize, JsonVariantConst v) {
+  if (v.isNull()) {
+    return;
+  }
+  char part[24];
+  if (v.is<const char *>()) {
+    snprintf(part, sizeof(part), "/%s", v.as<const char *>());
+  } else if (v.is<long long>()) {
+    snprintf(part, sizeof(part), "/%lld", v.as<long long>());
+  } else {
+    snprintf(part, sizeof(part), "/%g", v.as<double>());
+  }
+  strncat(key, part, keySize - strlen(key) - 1);
+}
+
+}  // namespace
+
+bool RfReceiver::begin() {
+  rawQueue = xQueueCreate(kQueueLen, sizeof(RawMsg));
+  if (!rawQueue) {
+    SUPLA_LOG_ERROR("RF: queue alloc failed");
+    return false;
+  }
+  // Raz na jakiś czas CC1101 nie odpowiada zaraz po włączeniu zasilania
+  for (int i = 0; i < 3 && !rtl_433_ESP::isInitialized(); i++) {
+    if (i) delay(200);
+    rf.initReceiver(RF_MODULE_RECEIVER_GPIO, RF_MODULE_FREQUENCY);
+  }
+  rf.setCallback(onRtl433Message, rfMessageBuffer, kJsonMax);
+  rf.setRawPulsesCallback(onRawPulses);
+  rf.enableReceiver();
+  running = rtl_433_ESP::isInitialized() &&
+            rtl_433_ESP::lastError() == rtl_433_ESPError::None;
+  if (running) {
+    SUPLA_LOG_INFO("RF: CC1101 433 MHz receiver started (%.2f MHz)",
+                   (double)RF_MODULE_FREQUENCY);
+  } else {
+    SUPLA_LOG_ERROR("RF: CC1101 init failed (error %d) - check wiring",
+                    static_cast<int>(rtl_433_ESP::lastError()));
+  }
+  return running;
+}
+
+void RfReceiver::loop() {
+  if (running) {
+    rf.loop();
+  }
+}
+
+void RfReceiver::pushRaw(const char *json, bool from433) {
+  if (!rawQueue || !json) {
+    return;
+  }
+  RawMsg msg;
+  strncpy(msg.json, json, sizeof(msg.json) - 1);
+  msg.json[sizeof(msg.json) - 1] = '\0';
+  if (xQueueSend(rawQueue, &msg, 0) == pdTRUE) {
+    if (from433) received = received + 1;
+  } else {
+    dropped++;
+  }
+}
+
+bool RfReceiver::poll(RfEvent *ev) {
+  if (!rawQueue) {
+    return false;
+  }
+  RawMsg msg;
+  while (xQueueReceive(rawQueue, &msg, 0) == pdTRUE) {
+    // Podgląd każdej ramki na USB (uruchamianie, dobór pilotów)
+    SUPLA_LOG_INFO("RF RX: %s", msg.json);
+    if (parse(msg.json, ev)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Pierwsze istniejące pole z listy jako liczba
+static bool firstNumber(JsonDocument &doc, const char *const *names, size_t n,
+                        double *out) {
+  for (size_t i = 0; i < n; i++) {
+    JsonVariantConst v = doc[names[i]];
+    if (!v.isNull() && (v.is<double>() || v.is<long long>())) {
+      *out = v.as<double>();
+      return true;
+    }
+  }
+  return false;
+}
+
+// Stan "otwarte/ruch/alarm" (true) z typowych pól rtl_433
+static bool contactState(JsonDocument &doc, bool *open) {
+  static const char *const kTrue[] = {"contact_open", "motion", "alarm",
+                                      "water_alarm", "smoke"};
+  for (const char *f : kTrue) {
+    JsonVariantConst v = doc[f];
+    if (!v.isNull()) {
+      *open = v.as<int>() != 0;
+      return true;
+    }
+  }
+  JsonVariantConst closed = doc["closed"];
+  if (!closed.isNull()) {
+    *open = closed.as<int>() == 0;
+    return true;
+  }
+  return false;
+}
+
+#define NUM(arr, out) firstNumber(doc, arr, sizeof(arr) / sizeof(arr[0]), out)
+
+bool RfReceiver::parse(const char *json, RfEvent *ev) {
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, json);
+  if (err) {
+    SUPLA_LOG_DEBUG("RF: bad JSON: %s", err.c_str());
+    return false;
+  }
+  const char *model = doc["model"] | "";
+  if (model[0] == '\0') {
+    // statusy biblioteki i ramki bez dekodera
+    return false;
+  }
+  if (strcmp(model, "Audiovox-PROOE3B") == 0) {
+    // Fałszywe dopasowanie zwykłych pilotów 24-bitowych (oryginał nadaje na
+    // 303 MHz, tylko w USA). Właściwy kod daje decodeFixedCode().
+    return false;
+  }
+
+  *ev = RfEvent();
+  strncpy(ev->model, model, sizeof(ev->model) - 1);
+
+  // Klucz: model / id / kanał [/ przycisk]
+  strncpy(ev->key, model, sizeof(ev->key) - 1);
+  appendField(ev->key, sizeof(ev->key), doc["id"]);
+  appendField(ev->key, sizeof(ev->key), doc["channel"]);
+
+  double v = 0;
+  static const char *const kTempC[] = {"temperature_C", "temperature_1_C"};
+  static const char *const kTempF[] = {"temperature_F", "temperature_1_F"};
+  if (NUM(kTempC, &v)) {
+    ev->caps |= CAP_TEMP;
+    ev->temperature = v;
+  } else if (NUM(kTempF, &v)) {
+    ev->caps |= CAP_TEMP;
+    ev->temperature = (v - 32.0) * 5.0 / 9.0;
+  }
+  static const char *const kHumi[] = {"humidity", "humidity_1"};
+  if (NUM(kHumi, &v)) {
+    ev->caps |= CAP_HUMI;
+    ev->humidity = v;
+  }
+  static const char *const kHpa[] = {"pressure_hPa"};
+  static const char *const kKpa[] = {"pressure_kPa"};
+  if (NUM(kHpa, &v)) {
+    ev->caps |= CAP_PRESSURE;
+    ev->pressure = v;
+  } else if (NUM(kKpa, &v)) {
+    ev->caps |= CAP_PRESSURE;
+    ev->pressure = v * 10.0;
+  }
+  static const char *const kWindMs[] = {"wind_avg_m_s", "wind_speed_m_s",
+                                        "wind_max_m_s"};
+  static const char *const kWindKmh[] = {"wind_avg_km_h", "wind_speed_km_h",
+                                         "wind_max_km_h"};
+  static const char *const kWindMph[] = {"wind_avg_mi_h", "wind_max_mi_h"};
+  if (NUM(kWindMs, &v)) {
+    ev->caps |= CAP_WIND;
+    ev->wind = v;
+  } else if (NUM(kWindKmh, &v)) {
+    ev->caps |= CAP_WIND;
+    ev->wind = v / 3.6;
+  } else if (NUM(kWindMph, &v)) {
+    ev->caps |= CAP_WIND;
+    ev->wind = v * 0.44704;
+  }
+  static const char *const kRainMm[] = {"rain_mm"};
+  static const char *const kRainIn[] = {"rain_in"};
+  if (NUM(kRainMm, &v)) {
+    ev->caps |= CAP_RAIN;
+    ev->rain = v;
+  } else if (NUM(kRainIn, &v)) {
+    ev->caps |= CAP_RAIN;
+    ev->rain = v * 25.4;
+  }
+  // Liczniki wM-Bus (nazwy pól jak w wmbusmeters)
+  static const char *const kWater[] = {"total_m3"};
+  if (NUM(kWater, &v)) {
+    ev->caps |= CAP_WATER;
+    ev->water = v;
+  }
+  static const char *const kHeat[] = {"total_energy_consumption_kwh"};
+  if (NUM(kHeat, &v)) {
+    ev->caps |= CAP_HEAT;
+    ev->heat = v;
+  }
+  static const char *const kLux[] = {"light_lux", "lux"};
+  if (NUM(kLux, &v)) {
+    ev->caps |= CAP_LUX;
+    ev->lux = v;
+  }
+  static const char *const kUv[] = {"uvi", "uv"};
+  if (NUM(kUv, &v)) {
+    ev->caps |= CAP_UV;
+    ev->uv = v;
+  }
+  static const char *const kMoist[] = {"moisture"};
+  if (NUM(kMoist, &v)) {
+    ev->caps |= CAP_MOISTURE;
+    ev->moisture = v;
+  }
+  bool open = false;
+  if (contactState(doc, &open)) {
+    ev->caps |= CAP_CONTACT;
+    ev->contact = open;
+  }
+
+  // Dodatkowe pola z Bluetooth (ble_receiver.cpp)
+  if (!doc["ble_motion"].isNull()) {
+    ev->caps |= CAP_MOTION;
+    ev->motion = doc["ble_motion"].as<bool>();
+  }
+  if (!doc["ble_presence"].isNull()) ev->caps |= CAP_PRESENCE;
+  if (!doc["ble_press"].isNull()) {
+    ev->caps |= CAP_BUTTON;
+    ev->press = doc["ble_press"].as<int>();
+  }
+  JsonObjectConst gp = doc["gp"];
+  for (int i = 0; !gp.isNull() && i < GP_COUNT; i++) {
+    JsonVariantConst g = gp[GP_FIELDS[i].key];
+    if (g.is<float>()) {
+      ev->gpMask |= 1ULL << i;
+      ev->gp[i] = g.as<float>();
+    }
+  }
+  strlcpy(ev->label, doc["label"] | "", sizeof(ev->label));
+
+  if (ev->caps == 0 && ev->gpMask == 0) {
+    // Piloty: rtl_433 podaje przycisk w jednym z tych pól
+    static const char *const kButtonFields[] = {"button", "cmd", "unit",
+                                                "code", "key", "state"};
+    for (const char *field : kButtonFields) {
+      if (!doc[field].isNull()) {
+        appendField(ev->key, sizeof(ev->key), doc[field]);
+        ev->caps |= CAP_BUTTON;
+        break;
+      }
+    }
+  }
+
+  if (!doc["battery_ok"].isNull()) {
+    ev->batteryOk = doc["battery_ok"].as<int>() ? 1 : 0;
+  }
+  int pct = doc["battery_pct"] | -1;
+  if (pct >= 0 && pct <= 100) {
+    ev->batteryPct = pct;
+    ev->batteryOk = pct >= 10 ? 1 : 0;
+  }
+  ev->rssi = doc["rssi"] | 0;
+  ev->durationMs = doc["dur_ms"] | 0UL;
+  float mhz = doc["mhz"] | 0.0f;
+  int band = doc["band"] | 0;
+  if (band > 0) {
+    ev->band = band;
+  } else if (mhz > 600) {
+    ev->band = 868;
+  }
+  return true;
+}
+
+}  // namespace Gw

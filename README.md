@@ -1,36 +1,37 @@
-# Multibramka Supla: Bluetooth, 433 MHz i 868 MHz
+# Multibramka Supla
 
-Program dla płytki ESP32-S3 N16R8, który przekazuje do [Supli](https://www.supla.org)
-odczyty czujników radiowych. Urządzenia dodaje się w przeglądarce przyciskiem
-„Dodaj”, bez zmian w kodzie.
+Bramka na ESP32-S3, która dodaje do [Supli](https://www.supla.org) termometry
+Bluetooth, piloty i czujniki 433 MHz oraz radiowy licznik wody. Gotowy program
+wgrywasz z przeglądarki, a urządzenia dodajesz przyciskiem „Dodaj”.
 
-Co obsługuje:
+![Panel bramki: dodane piloty, nadajnik i licznik wody](docs/panel-dodane.png)
 
-- **Bluetooth**: termometry i inne czujniki rozpoznawane przez bibliotekę Theengs Decoder
-- **433 MHz**: piloty ze stałym kodem, stacje pogody i czujniki z rtl_433
-- **868 MHz**: licznik wody Apator z nakładką radiową (potrzebny własny klucz)
-- **nadawanie na 433 MHz**: przycisk w Supli, który powtarza kod pilota
+## Co obsługuje
 
-To projekt hobbystyczny, nadal w budowie. Nie jest powiązany z firmą AC Software.
+| Radio | Urządzenia |
+|---|---|
+| **Bluetooth** | termometry i inne czujniki z [listy Theengs Decoder](https://decoder.theengs.io/devices/devices.html), lokalizatory jako „jest / nie ma” |
+| **433 MHz** | stacje pogody i czujniki znane rtl_433, piloty ze stałym kodem |
+| **433 MHz, nadawanie** | przycisk w Supli, który powtarza kod pilota, np. do gniazdka |
+| **868 MHz** | licznik wody Apator z nakładką radiową |
 
-## Jak to działa
+Nie działają piloty z kodem zmiennym i szyfrowane czujniki Bluetooth.
 
-```mermaid
-flowchart LR
-  A[Czujniki Bluetooth] --> G
-  B[Piloty i czujniki 433 MHz] --> R1[CC1101 433] --> G
-  C[Licznik wody 868 MHz] --> R2[CC1101 868] --> G
-  G[ESP32-S3] -- WiFi --> S[Supla]
-  G -. nadawanie 433 .-> D[Gniazdka, bramy]
-```
+## Co jest potrzebne
+
+- płytka **ESP32-S3 N16R8** (16 MB flash, 8 MB PSRAM)
+- do 433 MHz: moduł CC1101 433 MHz (np. Ebyte E07-M1101D) i antena
+- do 868 MHz: moduł CC1101 868 MHz i antena
+- krótkie przewody, do około 10 cm
+
+Do samego Bluetooth wystarczy goła płytka. Moduły radiowe możesz dołożyć później.
 
 ## Podłączenie
 
 ![Schemat podłączenia dwóch modułów CC1101 do ESP32-S3](docs/podlaczenie.svg)
 
 Kropka oznacza połączenie, skrzyżowanie bez kropki to dwa osobne przewody.
-3V3, GND, SCK, MISO i MOSI wychodzą z jednej nóżki płytki i idą do obu modułów.
-Układ nóżek jest jak w ESP32-S3-DevKitC-1; na innej płytce kieruj się napisami.
+3V3, GND, SCK, MISO i MOSI idą z płytki do obu modułów.
 
 | Moduł 433 MHz | Moduł 868 MHz |
 |---|---|
@@ -55,61 +56,128 @@ Zanim włączysz zasilanie:
   E07-M1101D (433) i popularny zielony moduł (868); inne mogą mieć inną.
 - Moduły zasilaj **tylko z 3V3**. Napięcie 5 V je niszczy.
 - Najpierw podłącz anteny, każdą do swojego pasma, dopiero potem zasilanie.
-- Przewody daj krótkie, do około 10 cm. Gdy coś się grzeje, od razu odłącz USB.
+- Gdy coś się grzeje, od razu odłącz USB.
 
-Części opcjonalne: pamięć FRAM MB85RC256V (SDA GPIO8, SCL GPIO9) i zewnętrzna
-dioda stanu (GPIO2, przez rezystor). Bluetooth i WiFi są w samej płytce.
+Opcjonalnie: pamięć FRAM MB85RC256V (SDA GPIO8, SCL GPIO9) i zewnętrzna dioda stanu
+(GPIO2, przez rezystor).
+
+## Instalacja
+
+Potrzebujesz komputera z Chrome albo Edge i kabla USB, który przesyła dane.
+
+1. Pobierz plik
+   [bramka-s3-0.7.11-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.11-pierwsza-instalacja.bin).
+2. Podłącz płytkę do komputera. Jeśli ma dwa gniazda USB, użyj opisanego UART lub COM.
+3. Otwórz <https://espressif.github.io/esptool-js/>, kliknij **Connect** i wybierz port płytki.
+4. Wskaż pobrany plik, a w polu **Flash Address** wpisz `0x0`.
+5. Kliknij **Program** i poczekaj do końca.
+6. Naciśnij na płytce przycisk RST. Dioda zacznie migać na niebiesko.
+
+Gdy płytka nie chce się połączyć, przytrzymaj BOOT, naciśnij krótko RST, puść BOOT
+i spróbuj ponownie.
+
+> Ten plik jest tylko do pierwszej instalacji. Wgrany ponownie skasuje ustawienia WiFi,
+> konta i hasło. Później używaj aktualizacji z panelu.
 
 ## Pierwsze uruchomienie
 
-1. Zbuduj i wgraj program przez USB: `pio run -e s3 -t upload` (PlatformIO).
-2. Połącz się z siecią WiFi, którą nadaje bramka, i otwórz `http://192.168.4.1`.
-3. Ustaw hasło panelu, a potem WiFi i dane konta Supla.
+1. Połącz telefon lub komputer z siecią WiFi bramki; jej nazwa zaczyna się od
+   `SUPLA-RF-GW`.
+2. Otwórz `http://192.168.4.1` i ustaw hasło. Później logujesz się jako `admin` i tym hasłem.
+3. Wpisz swoją sieć WiFi, serwer Supla i e-mail konta, a potem zapisz.
+4. W Supla Cloud musi być włączone dodawanie nowych urządzeń. Po chwili pojawi się tam bramka.
 
-Hasło chroni cały panel. W „Konfiguracji bramki” można ustawić, żeby pytała o nie
-tylko przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
+Potem panel otwierasz pod adresem IP bramki; znajdziesz go na liście urządzeń w routerze.
 
-## Klucz licznika wody
+**Nie pamiętasz hasła albo zmieniasz WiFi?** Przytrzymaj przycisk BOOT, aż dioda zacznie
+migać na niebiesko, i znowu połącz się z siecią bramki.
 
-Bramka sama używa klucza fabrycznego Apatora (same zera). Gdy nie pasuje, licznik
-pojawi się w „Wykryte w pobliżu” z polem na klucz AES (32 znaki). Klucz ma właściciel
-licznika, zwykle wodociągi. Bramka zapisze go tylko wtedy, gdy odczyta nim odebrane
-ramki. Klucza nie ma w kopii ustawień. Sprawdzone tylko na symulowanych ramkach.
+## Jak używać
 
-## Liczniki wirtualne
+### Dodawanie urządzeń
+
+W panelu, w „Wykryte w pobliżu”, są urządzenia, które bramka słyszy. Kliknij „Dodaj”,
+a kanały pojawią się w Supli. Pilota najpierw naciśnij, żeby bramka go usłyszała.
+
+Możesz też włączyć w Supli „Auto dodawanie”, osobno dla Bluetooth, 433 i 868. Po
+10 minutach wyłączy się samo.
+
+![Lista „Wykryte w pobliżu” z przyciskiem „Dodaj”](docs/panel-wykryte.png)
+
+### Wymiana i usuwanie
+
+- **Zamień**: gdy czujnik po wymianie baterii ma nowy numer albo wstawiasz w jego miejsce
+  taki sam nowy. Przycisk jest przy nowym czujniku w „Wykryte w pobliżu”, a kanał w Supli
+  zostaje ten sam.
+- **Usuwanie**: w panelu albo przez usunięcie kanału w Supla Cloud. Urządzenie usunięte
+  w Supla Cloud trafia na czarną listę, żeby samo nie wróciło. Odblokujesz je w panelu.
+
+### Nadawanie na 433 MHz
+
+Naciśnij pilota, a potem przy nim w panelu kliknij „Nadajnik” (albo „Zrób nadajnik”,
+jeśli pilot jest już dodany). W Supli powstanie przycisk, który wysyła ten sam kod.
+Działa z pilotami o stałym, 24-bitowym kodzie.
+
+### Licznik wody
+
+Licznik z kluczem fabrycznym odczytuje się od razu. Gdy klucz nie pasuje, w „Wykryte
+w pobliżu” zobaczysz pole na klucz AES (32 znaki). Klucz ma właściciel licznika, zwykle
+wodociągi. Własny klucz jest na razie sprawdzony tylko na symulowanych ramkach.
+
+### Liczniki wirtualne
 
 Od jednego licznika wody można odjąć do trzech innych, na przykład
-dom = główny − ogród. Wynik jest osobnym licznikiem w Supli. Gdy któryś licznik
-milczy, wynik stoi, a zaległe zużycie dolicza się po jego powrocie. Licznik
-wymieniony przyciskiem „Zamień” nie psuje wyniku.
+dom = główny − ogród. Wynik jest osobnym licznikiem w Supli. Gdy któryś licznik milczy,
+wynik stoi, a zaległe zużycie dolicza się po jego powrocie. Sprawdzone tylko na
+symulowanych odczytach.
 
-Sprawdzone tylko na symulowanych odczytach.
+### Ustawianie anteny
 
-## Pomocnik ustawiania anteny
+Strona `/zasieg` pokazuje na żywo zasięg wybranego urządzenia. Zmierz, zapisz miejsce,
+przestaw antenę i porównaj. Po włączeniu dźwięku wyższy ton oznacza lepszy zasięg.
 
-Strona `/zasieg` pokazuje na żywo zasięg wybranego urządzenia i porównuje miejsca:
-zmierz, zapisz, przestaw antenę i zmierz ponownie. Miejscom możesz nadać
-własne nazwy. Po włączeniu dźwięku każdy odbiór słychać: im wyższy ton, tym lepszy
-zasięg.
+<img src="docs/panel-antena.png" alt="Pomocnik ustawiania anteny" width="500">
 
-## Kiedyś widziane
+### Pozostałe funkcje
 
-Bramka zapamiętuje niedodane urządzenia, które słyszała: kiedy pierwszy i ostatni
-raz, z jakim odczytem i zasięgiem. Domyślnie 20 ostatnich, do ustawienia 5–50.
+- alarm w Supli, gdy czujnik zamilknie albo ma słabą baterię
+- „Kiedyś widziane”: niedodane urządzenia, które bramka kiedyś słyszała
+- dziennik zdarzeń i kopia listy urządzeń do pliku
+- podgląd odczytów bez hasła, jeśli włączysz go w „Konfiguracji bramki”
 
-## Usuwanie urządzeń
+## Co pokazuje dioda
 
-Po usunięciu kanału w Supla Cloud bramka usuwa urządzenie także u siebie i wpisuje
-je na czarną listę, żeby samo nie wróciło. Odblokujesz je w panelu.
+| Dioda | Znaczenie |
+|---|---|
+| zielona, krótko co 4 s | wszystko działa |
+| zielona, miga szybko | szuka nowych urządzeń |
+| biały błysk | odebrano sygnał 433 |
+| błękitny błysk | odebrano licznik 868 |
+| niebieska miga | tryb konfiguracji |
+| czerwona miga | brak WiFi |
+| żółta miga | brak połączenia z Suplą |
+| fioletowa, 1 lub 2 mignięcia | nie odpowiada moduł 433 (1) lub 868 (2) |
+| biała ciągle | trwa aktualizacja, nie odłączaj zasilania |
 
-## Aktualizacje
+Fioletowa miga też wtedy, gdy danego modułu po prostu nie masz.
 
-Bramka codziennie po 3 w nocy sprawdza folder [`wydania`](wydania). Nową wersję
-pokazuje w panelu, a instaluje ją po kliknięciu (albo automatycznie w nocy, jeśli tak
-ustawisz). Plik jest sprawdzany sumą SHA-256, a gdy nowy program nie ruszy,
-bramka wraca do poprzedniego.
+## Aktualizacja
+
+Bramka codziennie po 3 w nocy sprawdza, czy jest nowa wersja. W panelu otwórz
+„Aktualizacja i kopia ustawień” i kliknij „Zainstaluj”. Możesz też włączyć instalowanie
+automatyczne. Ustawienia i urządzenia zostają, a gdy nowy program nie ruszy, bramka
+wraca do poprzedniego.
+
+Plik do ręcznego wgrania na tej samej stronie znajdziesz w folderze [`wydania`](wydania).
+Wybierz ten bez dopisku „pierwsza-instalacja”.
+
+## Dla programistów
+
+Kod jest w folderze `src`. Projekt buduje się w PlatformIO: `pio run -e s3`.
 
 ## Licencja
 
 GPL-3.0-or-later, tekst w pliku [LICENSE](LICENSE). Program korzysta m.in. z bibliotek
 supla-device, rtl_433_ESP, RadioLib, Theengs Decoder, NimBLE-Arduino i ArduinoJson.
+
+To projekt hobbystyczny, nadal w budowie. Nie jest powiązany z firmą AC Software.

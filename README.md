@@ -12,8 +12,6 @@ Co obsługuje:
 - **nadawanie na 433 MHz**: przycisk w Supli, który powtarza kod pilota
 
 To projekt hobbystyczny, nadal w budowie. Nie jest powiązany z firmą AC Software.
-Aktualizacja z internetu i usuwanie urządzeń z poziomu Supla Cloud (nowe w 0.7.4)
-nie były jeszcze sprawdzone na prawdziwym sprzęcie.
 
 ## Jak to działa
 

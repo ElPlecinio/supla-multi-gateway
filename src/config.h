@@ -7,7 +7,7 @@
 #define GW_PROTO 25
 #define GW_STR2(x) #x
 #define GW_STR(x) GW_STR2(x)
-#define GW_SW_VERSION "0.7.6-s3-p" GW_STR(GW_PROTO)
+#define GW_SW_VERSION "0.7.7-s3-p" GW_STR(GW_PROTO)
 static_assert(sizeof(GW_SW_VERSION) <= 21, "Supla przyjmuje 20 znaków");
 #define GW_HOSTNAME_PREFIX "SUPLA-RF-GW"
 
@@ -50,6 +50,7 @@ static_assert(sizeof(GW_SW_VERSION) <= 21, "Supla przyjmuje 20 znaków");
 
 // Ile ostatnio usłyszanych urządzeń pokazuje panel WWW
 #define RF_DISCOVERED_MAX 24
+#define RF_VIRT_MAX 4          // liczniki wirtualne
 #define RF_SEEN_DEFAULT 20     // wpisy na liście "Kiedyś widziane"
 #define RF_SEEN_MIN 5
 #define RF_SEEN_MAX 50

@@ -69,6 +69,15 @@ dioda stanu (GPIO2, przez rezystor). Bluetooth i WiFi są w samej płytce.
 Hasło chroni cały panel. W „Konfiguracji bramki” można ustawić, żeby pytała o nie
 dopiero przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
 
+## Liczniki wirtualne
+
+Od jednego licznika wody można odjąć do trzech innych, na przykład
+dom = główny − ogród. Wynik jest osobnym licznikiem w Supli. Gdy któryś licznik
+milczy, wynik stoi, a zaległe zużycie dolicza się po jego powrocie. Licznik
+wymieniony przyciskiem „Zamień” nie psuje wyniku.
+
+Sprawdzone tylko na symulowanych odczytach.
+
 ## Kiedyś widziane
 
 Bramka zapamiętuje niedodane urządzenia, które słyszała: kiedy pierwszy i ostatni

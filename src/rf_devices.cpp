@@ -31,6 +31,7 @@
 #include "block_list.h"
 #include "cloud_sync.h"
 #include "seen_list.h"
+#include "virtual_meters.h"
 #include "list_io.h"
 #include "device_room.h"
 #include "backup_file.h"
@@ -188,6 +189,8 @@ bool isTx(const DeviceRec &d) {
   return d.nch == 1 && static_cast<ChKind>(d.ch[0].kind) == ChKind::Tx;
 }
 
+bool isVirtual(const DeviceRec &d) { return isVirtKey(d.key); }
+
 // Sekcja "Urządzenia radiowe" w panelu WWW
 class RfDevicesHtml : public Supla::HtmlElement {
  public:
@@ -198,7 +201,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "<script>function rfAct(b,a){var f=b.form;"
         "if(a=='rf_del'&&!confirm('Usunąć to urządzenie i jego kanały? "
         "Trafi na czarną listę, więc samo się nie doda.'))"
-        "return;var k=b.dataset.k,w='';if(a=='rf_add')"
+        "return;var k=b.dataset.k,w='',h='';if(a=='rf_add')"
         "w=document.getElementById('rfn'+b.dataset.i).value;"
         "if(a=='rf_ren'){w=document.getElementById('rfm'+b.dataset.i).value"
         ".trim();if(!w){alert('Wpisz nazwę.');return;}}"
@@ -208,6 +211,16 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "if(!confirm('To urządzenie przejmie nazwę i kanały po: '"
         "+e.options[e.selectedIndex].text+'. Kontynuować?'))return;"
         "f.rf_old.value=e.value;}"
+        "if(a=='rf_vm'){var V=function(i){var e=document.getElementById(i);"
+        "return e?e.value.trim():'';};w=V('vmn');var c=[V('vm0')],s=V('vms')"
+        ".replace(',','.');for(var i=1;i<4;i++)if(V('vm'+i))c.push(V('vm'+i));"
+        "if(!w||!c[0]||c.length<2){alert('Wpisz nazwę i wybierz co najmniej "
+        "dwa liczniki.');return;}"
+        "for(var i=0;i<c.length;i++)if(c.indexOf(c[i])!=i){"
+        "alert('Ten sam licznik jest wybrany dwa razy.');return;}"
+        "s=s?Number(s):0;if(!(s>=0&&s<1000000)){alert('Stan początkowy wpisz "
+        "w m³, na przykład 12,5.');return;}"
+        "h='Licz/'+c.join('-')+'|'+Math.round(s*1000);}"
         "if(a=='rf_tx'&&!confirm('Bramka utworzy w Supli przycisk, który "
         "nadaje ten sam kod co pilot. Kontynuować?'))return;"
         // Najpierw świeży token: po restarcie bramki ten ze strony jest
@@ -222,7 +235,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "ponownie i jeszcze nie słyszy tego urządzenia. Naciśnij pilota albo "
         "poczekaj na odczyt i spróbuj jeszcze raz.':"
         "'Tego urządzenia nie ma już na liście. Odśwież stronę.');return;}"
-        "f.csrf.value=m[1];f[a].value=k;f.rf_name.value=w;"
+        "f.csrf.value=m[1];f[a].value=h||k;f.rf_name.value=w;"
         "HTMLFormElement.prototype.submit.call(f);})"
         ".catch(function(){b.disabled=false;alert('Bramka teraz nie "
         "odpowiada. Spróbuj ponownie za kilka sekund.');});}"
@@ -262,6 +275,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "<input type=\"hidden\" name=\"rf_old\" value=\"\">"
         "<input type=\"hidden\" name=\"rf_tx\" value=\"\">"
         "<input type=\"hidden\" name=\"rf_send\" value=\"\">"
+        "<input type=\"hidden\" name=\"rf_vm\" value=\"\">"
         // Strona Supli powiększa przyciski i odstępy tabel, dlatego wiersze
         // mają własny wygląd (opis po lewej, przycisk po prawej).
         "<style>.rfd{display:flex;align-items:center;gap:10px;padding:8px 0;"
@@ -396,6 +410,10 @@ class RfDevicesHtml : public Supla::HtmlElement {
       strlcpy(txNow, value, sizeof(txNow));
       return true;
     }
+    if (strcmp(key, "rf_vm") == 0) {
+      strlcpy(virt, value, sizeof(virt));
+      return true;
+    }
     if (strcmp(key, "rf_old") == 0) {
       strlcpy(old, value, sizeof(old));
       return true;
@@ -416,7 +434,8 @@ class RfDevicesHtml : public Supla::HtmlElement {
     if (replace[0] && old[0]) rfDevices.requestReplace(old, replace);
     if (tx[0]) rfDevices.requestAddTx(tx);
     if (txNow[0]) rfDevices.requestSend(txNow);
-    tx[0] = txNow[0] = '\0';
+    if (virt[0]) rfDevices.requestAddVirtual(virt, name);
+    tx[0] = txNow[0] = virt[0] = '\0';
     add[0] = name[0] = del[0] = block[0] = unblock[0] = '\0';
     rename[0] = replace[0] = old[0] = '\0';
   }
@@ -507,6 +526,62 @@ class RfDevicesHtml : public Supla::HtmlElement {
              "stąd.</p>",
              rfDevices.freeChannels());
     sender->send(buf);
+    sendVirtualForm(sender);
+  }
+
+  void sendVirtualForm(Supla::WebSender *sender) {
+    int meters = 0;
+    int virtuals = 0;
+    for (int i = 0; i < rfDevices.deviceCount(); i++) {
+      if (rfDevices.waterChannel(i) >= 0) meters++;
+      if (isVirtual(rfDevices.device(i))) virtuals++;
+    }
+    if (meters == 0) return;
+    sender->send(
+        "<details data-g=\"rfvm\"><summary>Dodaj licznik wirtualny</summary>"
+        "<p>Odejmuje jedne liczniki od drugich, na przykład dom = główny - "
+        "ogród. Gdy któryś milczy, wynik stoi, a zaległe zużycie dolicza się "
+        "po jego powrocie. Wymieniony licznik podmień przyciskiem Zamień, "
+        "wtedy wynik idzie dalej od tej samej wartości.</p>");
+    if (meters < 2) {
+      sender->send(
+          "<p><b>Najpierw dodaj drugi licznik wody.</b></p></details>");
+      return;
+    }
+    if (virtuals >= RF_VIRT_MAX) {
+      sender->send("<p><b>Więcej już się nie zmieści.</b></p></details>");
+      return;
+    }
+    char buf[128];
+    snprintf(buf, sizeof(buf),
+             "<div class=\"rfd\"><div><input id=\"vmn\" maxlength=\"%d\" "
+             "placeholder=\"nazwa, np. Dom\">",
+             RF_NAME_MAX);
+    sender->send(buf);
+    int lists = meters < kVirtSources ? meters : kVirtSources;
+    for (int k = 0; k < lists; k++) {
+      snprintf(buf, sizeof(buf),
+               "<br><select id=\"vm%d\"><option value=\"\">%s</option>", k,
+               k == 0   ? "od którego odjąć..."
+               : k == 1 ? "co odjąć..."
+                        : "co jeszcze odjąć (można pominąć)");
+      sender->send(buf);
+      for (int i = 0; i < rfDevices.deviceCount(); i++) {
+        int ch = rfDevices.waterChannel(i);
+        if (ch < 0) continue;
+        snprintf(buf, sizeof(buf), "<option value=\"%d\">", ch);
+        sender->send(buf);
+        const DeviceRec &d = rfDevices.device(i);
+        sender->sendSafe(d.name[0] ? d.name : d.key);
+        sender->send("</option>");
+      }
+      sender->send("</select>");
+    }
+    sender->send(
+        "<br><input id=\"vms\" inputmode=\"decimal\" "
+        "placeholder=\"stan początkowy w m³ (0)\"></div>");
+    sendButton(sender, "rf_vm", "Utwórz", "rf_vm", 0);
+    sender->send("</div></details>");
   }
 
   static void agoText(uint32_t s, char *buf, size_t size) {
@@ -574,17 +649,35 @@ class RfDevicesHtml : public Supla::HtmlElement {
     if (v.heard) {
       agoText(v.agoS, ago, sizeof(ago));
       snprintf(buf, sizeof(buf), "<small>ostatnio: %s</small>", ago);
-      sender->send(buf);
-      uint8_t pct = rssiToPercent(v.rssi);
-      snprintf(buf, sizeof(buf), "<small>zasięg: %u %%, %s</small>", pct,
-               rangeName(pct));
-      sender->send(buf);
-      sendBar(sender, rangeClass(pct), pct);
+      if (v.frames || !isVirtual(d)) sender->send(buf);
+      if (!isVirtual(d)) {
+        uint8_t pct = rssiToPercent(v.rssi);
+        snprintf(buf, sizeof(buf), "<small>zasięg: %u %%, %s</small>", pct,
+                 rangeName(pct));
+        sender->send(buf);
+        sendBar(sender, rangeClass(pct), pct);
+      }
     } else if (sender433) {
       sender->send("<small>nadaje kod pilota na 433 MHz</small>");
       if (!readOnly) sendButton(sender, "rf_send", "Nadaj teraz", d.key, i);
     } else {
       sender->send("<small>brak odczytu od uruchomienia</small>");
+    }
+    if (isVirtual(d)) {
+      VirtKey k = parseVirtKey(d.key);
+      sender->send("<small>");
+      for (int s = 0; s < k.n; s++) {
+        int src = rfDevices.findChannel(k.ch[s]);
+        if (s) sender->send(" − ");
+        sender->sendSafe(src >= 0 ? rfDevices.device(src).name : "?");
+      }
+      sender->send("</small>");
+      rfDevices.virtualNote(i, buf, sizeof(buf));
+      if (buf[0]) {
+        sender->send("<small class=\"msg\">");
+        sender->sendSafe(buf);
+        sender->send("</small>");
+      }
     }
     if (v.batteryOk >= 0) {
       if (v.batteryPct >= 0) {
@@ -853,6 +946,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
   char old[RF_KEY_MAX + 1] = {};
   char tx[RF_KEY_MAX + 1] = {};
   char txNow[RF_KEY_MAX + 1] = {};
+  char virt[64] = {};
 };
 
 }  // namespace
@@ -999,6 +1093,7 @@ void RfDevices::createChannels() {
   load();
   blockList.load();
   seenList.load();
+  virtualMeters.load();
   // Kanały w PSRAM, żeby nie zabierały zwykłej pamięci RAM
   const uint32_t ram = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
   size_t before = heap_caps_get_free_size(ram);
@@ -1196,9 +1291,11 @@ void RfDevices::apply(int i, const RfEvent &ev) {
         break;
       case ChKind::Water:
         if (ev.caps & CAP_WATER) {
+          int64_t litres = llround(ev.water * 1000.0);
           static_cast<Supla::Sensor::VirtualImpulseCounter *>(el)->setCounter(
-              static_cast<uint64_t>(llround(ev.water * 1000.0)));
+              static_cast<uint64_t>(litres));
           el->getChannel()->setStateOnline();
+          virtualFeed(d.ch[c].number, litres);
         }
         break;
       case ChKind::Heat:
@@ -1324,6 +1421,7 @@ void RfDevices::apply(int i, const RfEvent &ev) {
 }
 
 void RfDevices::setUnavailable(int i) {
+  if (isVirtual(recs[i])) return;  // zostaje ostatni wynik
   const DeviceRec &d = recs[i];
   for (int c = 0; c < d.nch; c++) {
     Supla::Element *el = live[i].el[c];
@@ -1534,7 +1632,8 @@ bool RfDevices::doRemove(const char *key) {
   for (int c = 0; c < gone.nch; c++) syncForget(gone.ch[c].number);
   SUPLA_LOG_INFO("RF: removed '%s'", key);
   // Żeby auto dodawanie nie przywróciło go po chwili
-  if (!isTx(gone)) blockList.add(gone.key, gone.name);
+  virtualMeters.remove(gone.key);
+  if (!isTx(gone) && !isVirtual(gone)) blockList.add(gone.key, gone.name);
   logEvent(LogLevel::Normal, "Usunięto urządzenie: %s", gone.name);
   return true;
 }
@@ -1604,7 +1703,7 @@ bool RfDevices::canReplace(int i, const DiscoveredDevice &d) const {
     return false;
   }
   const DeviceRec &r = recs[i];
-  if (groupBand(r.band) != groupBand(d.band)) return false;
+  if (isVirtual(r) || groupBand(r.band) != groupBand(d.band)) return false;
   if (d.band != 2400 && sameModel(r.key, d.key)) return true;
   ChKind now[RF_DEV_MAX_CH];
   ChKind old[RF_DEV_MAX_CH];
@@ -1628,6 +1727,9 @@ void RfDevices::doReplace(const char *oldKey, const char *newKey) {
   if (!save()) {
     recs[i] = before;
     return;
+  }
+  for (int c = 0; c < recs[i].nch; c++) {
+    virtualMeters.markSwapped(recs[i].ch[c].number);
   }
   Live &l = live[i];
   l.clicks = 0;
@@ -1706,6 +1808,7 @@ bool RfDevices::doRestore() {
 }
 
 bool RfDevices::silent(int i, uint32_t now) const {
+  if (isVirtual(recs[i])) return false;  // alarm daje prawdziwy licznik
   bool periodic = false;
   for (int c = 0; c < recs[i].nch; c++) {
     periodic = periodic || isPeriodicKind(recs[i].ch[c].kind);
@@ -1794,6 +1897,7 @@ void RfDevices::autoAddTick(uint32_t now) {
 // Nowa lista kanałów wymaga ponownej rejestracji w Supli
 void RfDevices::scheduleRestart(uint32_t now) {
   seenList.flush();
+  virtualMeters.flush();
   SuplaDevice.scheduleSoftRestart(kRestartDelayMs);
   restartAtMs = now | 1;
 }
@@ -1925,6 +2029,155 @@ void RfDevices::requestAddTx(const char *pilotKey) {
   restartAtMs = 1;
 }
 
+int RfDevices::waterChannel(int i) const {
+  if (i < 0 || i >= count || isVirtual(recs[i])) return -1;
+  for (int c = 0; c < recs[i].nch; c++) {
+    if (static_cast<ChKind>(recs[i].ch[c].kind) == ChKind::Water) {
+      return recs[i].ch[c].number;
+    }
+  }
+  return -1;
+}
+
+int RfDevices::findChannel(int number) const {
+  for (int i = 0; i < count; i++) {
+    if (waterChannel(i) == number) return i;
+  }
+  return -1;
+}
+
+// spec przychodzi z formularza, więc sprawdzane jest wszystko
+bool RfDevices::doAddVirtual(const char *spec, const char *name) {
+  DeviceRec r;
+  const char *bar = strchr(spec, '|');
+  size_t len = bar ? bar - spec : 0;
+  int virtuals = 0;
+  for (int i = 0; i < count; i++) virtuals += isVirtual(recs[i]);
+  bool ok = len > 0 && len < sizeof(r.key) && virtuals < RF_VIRT_MAX &&
+            roomChannels() >= 1;
+  int64_t start = 0;
+  if (ok) {
+    memcpy(r.key, spec, len);
+    VirtKey k = parseVirtKey(r.key);
+    ok = k.n >= 2 && findDevice(r.key) < 0;
+    for (int i = 0; i < k.n; i++) ok = ok && findChannel(k.ch[i]) >= 0;
+    start = strtoll(bar + 1, nullptr, 10);
+    ok = ok && start >= 0 && start < 1000000000LL;
+  }
+  uint8_t savedNext = nextNumber;
+  int num = ok ? allocNumber() : -1;
+  if (num < 0) {
+    logEvent(LogLevel::Normal, "Nie udało się utworzyć licznika wirtualnego");
+    return false;
+  }
+  strlcpy(r.name, name[0] ? name : "Licznik wirtualny", sizeof(r.name));
+  r.band = 868;
+  r.nch = 1;
+  r.ch[0].kind = static_cast<uint8_t>(ChKind::Water);
+  r.ch[0].number = static_cast<uint8_t>(num);
+  recs[count++] = r;
+  if (!save()) {
+    count--;
+    nextNumber = savedNext;
+    return false;
+  }
+  virtualMeters.remove(r.key);
+  virtualMeters.create(r.key, start);
+  logEvent(LogLevel::Normal, "Utworzono licznik wirtualny: %s", r.name);
+  return true;
+}
+
+void RfDevices::requestAddVirtual(const char *spec, const char *name) {
+  if (addVirtPending) return;
+  strlcpy(addVirtSpec, spec, sizeof(addVirtSpec));
+  strlcpy(addVirtName, name, sizeof(addVirtName));
+  addVirtPending = true;
+  restartAtMs = 1;
+}
+
+// Dopiero w pętli, bo Supla odtwarza stan kanałów w SuplaDevice.begin()
+void RfDevices::virtualStart() {
+  for (int i = 0; i < count; i++) {
+    if (!isVirtual(recs[i]) || !live[i].el[0]) continue;
+    auto ic = static_cast<Supla::Sensor::VirtualImpulseCounter *>(live[i].el[0]);
+    int v = virtualMeters.attach(recs[i].key, ic->getCounter());
+    if (v < 0) continue;
+    // Supla mogła zapisać wynik później niż my: licznik się nie cofa
+    VirtMeter &m = virtualMeters.at(v);
+    int64_t kept = ic->getCounter();
+    if (m.s.ready && kept > m.s.result && kept - m.s.result < 100000) {
+      m.s.result = kept;
+    }
+  }
+}
+
+void RfDevices::virtualTick(uint32_t now) {
+  if (!virtStarted) {
+    virtStarted = true;
+    virtualStart();
+  }
+  // Po starcie najpierw szansa na świeży wynik, potem ostatni znany
+  if (!virtShown && now > 10 * 60000UL) {
+    virtShown = true;
+    for (int i = 0; i < count; i++) {
+      int v = isVirtual(recs[i]) ? virtualMeters.find(recs[i].key) : -1;
+      if (v < 0 || live[i].heard || !virtualMeters.at(v).s.ready) continue;
+      virtualShow(i, virtualMeters.at(v).s.result);
+    }
+  }
+  virtualMeters.tick(now);
+}
+
+void RfDevices::virtualShow(int i, int64_t litres) {
+  Live &l = live[i];
+  if (!l.el[0]) return;
+  static_cast<Supla::Sensor::VirtualImpulseCounter *>(l.el[0])->setCounter(
+      static_cast<uint64_t>(litres));
+  l.el[0]->getChannel()->setStateOnline();
+  l.heard = true;
+  snprintf(l.summary, sizeof(l.summary), "%.3f m³", litres / 1000.0);
+}
+
+void RfDevices::virtualFeed(int number, int64_t litres) {
+  if (!virtStarted) return;
+  uint32_t now = millis();
+  for (int i = 0; i < count; i++) {
+    int v = isVirtual(recs[i]) ? virtualMeters.find(recs[i].key) : -1;
+    if (v < 0) continue;
+    VirtMeter &m = virtualMeters.at(v);
+    int src = m.find(number);
+    if (src < 0) continue;
+    virtualMeters.touched();
+    if (!m.reading(src, litres, now)) continue;
+    virtualShow(i, m.s.result);
+    live[i].frames++;
+    live[i].hasData = true;
+    live[i].lastUpdateMs = now;
+  }
+}
+
+void RfDevices::virtualNote(int i, char *buf, size_t size) const {
+  buf[0] = '\0';
+  VirtKey k = parseVirtKey(recs[i].key);
+  uint32_t now = millis();
+  for (int s = 0; s < k.n; s++) {
+    int src = findChannel(k.ch[s]);
+    if (src < 0) {
+      strlcpy(buf, "Wynik stoi: jeden z liczników usunięto", size);
+      return;
+    }
+    const Live &l = live[src];
+    if (l.heard && now - l.lastUpdateMs <= 15 * 60000UL) continue;
+    snprintf(buf, size, "Wynik stoi: czeka na %s", recs[src].name);
+    return;
+  }
+  int v = virtualMeters.find(recs[i].key);
+  if (v >= 0 && virtualMeters.at(v).wrong()) {
+    strlcpy(buf, "Odejmowany licznik nalicza więcej niż główny, sprawdź wybór",
+            size);
+  }
+}
+
 void RfDevices::requestSend(const char *txKey) {
   if (sendPending) return;
   strlcpy(sendKey, txKey, sizeof(sendKey));
@@ -2000,6 +2253,10 @@ void RfDevices::processRequests() {
     changed |= doAddTx(addTxKey);
     addTxPending = false;
   }
+  if (addVirtPending) {
+    changed |= doAddVirtual(addVirtSpec, addVirtName);
+    addVirtPending = false;
+  }
   if (sendPending) {
     if (findDevice(sendKey) >= 0) txSend(sendKey);
     sendPending = false;
@@ -2044,10 +2301,12 @@ int RfDevices::findDevice(const char *key) const {
 
 void RfDevices::loop() {
   if (addPending || removePending || blockPending || renamePending ||
-      replacePending || restorePending || addTxPending || sendPending) {
+      replacePending || restorePending || addTxPending || sendPending ||
+      addVirtPending) {
     processRequests();
   }
   uint32_t now = millis();
+  virtualTick(now);
   autoAddTick(now);
   pairTick(now);
   healthTick(now);
@@ -2064,8 +2323,10 @@ void RfDevices::loop() {
       l.hasData = false;
       setUnavailable(i);
       SUPLA_LOG_WARNING("RF: '%s' timeout", recs[i].key);
-      logEvent(LogLevel::Normal, "%s: brak odczytu od %d min", recs[i].name,
-               RF_TH_TIMEOUT_MIN);
+      logEvent(LogLevel::Normal,
+               isVirtual(recs[i]) ? "%s: wynik stoi od %d min"
+                                  : "%s: brak odczytu od %d min",
+               recs[i].name, RF_TH_TIMEOUT_MIN);
     }
   }
 }

@@ -120,6 +120,13 @@ class RfDevices {
   // Nadajnik z kodem usłyszanego pilota ("Pilot/...")
   void requestAddTx(const char *pilotKey);
   void requestSend(const char *txKey);
+  // Licznik wirtualny: "Licz/0-5|1500" = kanał 0 minus kanał 5, od 1500 l
+  void requestAddVirtual(const char *spec, const char *name);
+  // Prawdziwy licznik wody: numer jego kanału, inaczej -1
+  int waterChannel(int i) const;
+  int findChannel(int number) const;  // które urządzenie ma ten kanał
+  // Dlaczego wynik licznika wirtualnego stoi; pusty tekst = liczy
+  void virtualNote(int i, char *buf, size_t size) const;
   // "Dodaj" w Supla Cloud
   bool startPairing(Supla::Protocol::SuplaSrpc *srpc,
                     TCalCfg_SubdevicePairingResult *result);
@@ -193,6 +200,11 @@ class RfDevices {
   void scheduleRestart(uint32_t now);
   bool doAdd(const char *key, const char *name);
   bool doAddTx(const char *pilotKey);
+  bool doAddVirtual(const char *spec, const char *name);
+  void virtualStart();
+  void virtualTick(uint32_t now);
+  void virtualFeed(int number, int64_t litres);
+  void virtualShow(int i, int64_t litres);
   bool doRemove(const char *key);
   bool removeDeleted(const ChanSet &deleted);
   void syncWithCloud(uint32_t now);
@@ -241,6 +253,11 @@ class RfDevices {
   uint32_t restartAtMs = 0;
   volatile bool addTxPending = false;
   char addTxKey[RF_KEY_MAX + 1] = {};
+  volatile bool addVirtPending = false;
+  char addVirtSpec[64] = {};
+  char addVirtName[RF_NAME_MAX + 1] = {};
+  bool virtStarted = false;
+  bool virtShown = false;
   volatile bool sendPending = false;
   char sendKey[RF_KEY_MAX + 1] = {};
   Supla::Protocol::SuplaSrpc *pairSrpc = nullptr;

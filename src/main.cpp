@@ -33,6 +33,7 @@
 #include "online_update.h"
 #include "ota.h"
 #include "preview.h"
+#include "range_page.h"
 #include "radio_group.h"
 #include "rf_devices.h"
 #include "rf_receiver.h"
@@ -173,7 +174,8 @@ class RfStatusHtml : public Supla::HtmlElement {
     row(sender, "Płytka", buf);
     sender->send(
         "</table><a href=\"/update\">Aktualizacja i kopia ustawień</a>"
-        "<a href=\"/dziennik\">Dziennik zdarzeń</a></div>");
+        "<a href=\"/dziennik\">Dziennik zdarzeń</a> "
+        "<a href=\"/zasieg\">Pomocnik ustawiania anteny</a></div>");
   }
 
  private:
@@ -293,6 +295,7 @@ void setup() {
   Gw::otaBegin(suplaServer.getServerPtr());
   Gw::logPageBegin(suplaServer.getServerPtr());
   Gw::previewBegin(suplaServer.getServerPtr());
+  Gw::rangePageBegin(suplaServer.getServerPtr());
   // GET /rf: sama sekcja urządzeń radiowych dla auto-odświeżania strony
   suplaServer.getServerPtr()->on("/rf", HTTP_GET, []() {
     Supla::EspSender sender(suplaServer.getServerPtr());

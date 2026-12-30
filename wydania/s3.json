@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.7",
-  "plik": "bramka-s3-0.7.7.bin",
-  "rozmiar": 2554416,
-  "sha256": "7e43daee248f8cc2a15703f39fa30e409b3177d61f4c689e460eb0f5684ee912",
-  "opis": "Liczniki wirtualne: jeden licznik wody minus inne, np. dom = główny - ogród."
+  "wersja": "0.7.8",
+  "plik": "bramka-s3-0.7.8.bin",
+  "rozmiar": 2564752,
+  "sha256": "72230c90f9ae4de2c9528f37ba117cf8e48291b4bd74566b69b06d60e4d5853a",
+  "opis": "Pomocnik ustawiania anteny: zasięg na żywo i porównanie miejsc."
 }

@@ -78,6 +78,11 @@ wymieniony przyciskiem „Zamień” nie psuje wyniku.
 
 Sprawdzone tylko na symulowanych odczytach.
 
+## Pomocnik ustawiania anteny
+
+Strona `/zasieg` pokazuje na żywo zasięg wybranego urządzenia i porównuje miejsca:
+zmierz, zapisz, przestaw antenę i zmierz ponownie.
+
 ## Kiedyś widziane
 
 Bramka zapamiętuje niedodane urządzenia, które słyszała: kiedy pierwszy i ostatni

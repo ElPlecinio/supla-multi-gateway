@@ -441,6 +441,15 @@ class RfDevicesHtml : public Supla::HtmlElement {
   }
 
  private:
+  static void sendUrlPart(Supla::WebSender *sender, const char *s) {
+    char t[4];
+    for (; *s; s++) {
+      bool plain = isalnum(static_cast<uint8_t>(*s)) || *s == '-' || *s == '_';
+      snprintf(t, sizeof(t), plain ? "%c" : "%%%02X", static_cast<uint8_t>(*s));
+      sender->send(t);
+    }
+  }
+
   void sendButton(Supla::WebSender *sender, const char *action,
                   const char *label, const char *key, int index) {
     char buf[192];  // znacznik ma ~120 znaków - 96 ucinało onclick
@@ -721,6 +730,11 @@ class RfDevicesHtml : public Supla::HtmlElement {
     sender->send("\"><br>");
     sendButton(sender, "rf_ren", "Zmień nazwę", d.key, i);
     sendButton(sender, "rf_del", "Usuń", d.key, i);
+    if (!isTx(d) && !isVirtual(d)) {
+      sender->send("<br><a href=\"/zasieg?k=");
+      sendUrlPart(sender, d.key);
+      sender->send("\">Ustaw antenę</a>");
+    }
     char txKey[RF_KEY_MAX + 1];
     if (txKeyFor(d.key, txKey, sizeof(txKey))) {
       sendButton(sender, "rf_tx", "Zrób nadajnik", d.key, i);

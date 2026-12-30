@@ -81,7 +81,9 @@ Sprawdzone tylko na symulowanych odczytach.
 ## Pomocnik ustawiania anteny
 
 Strona `/zasieg` pokazuje na żywo zasięg wybranego urządzenia i porównuje miejsca:
-zmierz, zapisz, przestaw antenę i zmierz ponownie.
+zmierz, zapisz, przestaw antenę i zmierz ponownie. Miejscom możesz nadać
+własne nazwy. Po włączeniu dźwięku każdy odbiór słychać: im wyższy ton, tym lepszy
+zasięg.
 
 ## Kiedyś widziane
 

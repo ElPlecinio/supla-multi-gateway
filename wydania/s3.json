@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.8",
-  "plik": "bramka-s3-0.7.8.bin",
-  "rozmiar": 2564752,
-  "sha256": "72230c90f9ae4de2c9528f37ba117cf8e48291b4bd74566b69b06d60e4d5853a",
-  "opis": "Pomocnik ustawiania anteny: zasięg na żywo i porównanie miejsc."
+  "wersja": "0.7.9",
+  "plik": "bramka-s3-0.7.9.bin",
+  "rozmiar": 2566192,
+  "sha256": "ea109f27d63ba42c7fc08afe015bff2840d62184ff6c0ce76f3b52ebc1794ab2",
+  "opis": "Pomocnik anteny: głośniejszy dźwięk z próbką i własne nazwy miejsc."
 }

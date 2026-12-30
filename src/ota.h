@@ -10,6 +10,8 @@ namespace Gw {
 void otaBegin(WebServer *server);
 // W loop(): zatwierdza nową wersję albo wraca do poprzedniej
 void otaLoop();
+// Czy żądanie wysłała nasza strona, a nie obca witryna
+bool otaFromOurPage();
 // Czy plik jest programem dla tej płytki
 bool otaImageIsOurs(const uint8_t *data, size_t len);
 

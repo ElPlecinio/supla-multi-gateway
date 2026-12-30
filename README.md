@@ -69,6 +69,13 @@ dioda stanu (GPIO2, przez rezystor). Bluetooth i WiFi są w samej płytce.
 Hasło chroni cały panel. W „Konfiguracji bramki” można ustawić, żeby pytała o nie
 tylko przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
 
+## Klucz licznika wody
+
+Bramka sama używa klucza fabrycznego Apatora (same zera). Gdy nie pasuje, licznik
+pojawi się w „Wykryte w pobliżu” z polem na klucz AES (32 znaki). Klucz ma właściciel
+licznika, zwykle wodociągi. Bramka zapisze go tylko wtedy, gdy odczyta nim odebrane
+ramki. Klucza nie ma w kopii ustawień. Sprawdzone tylko na symulowanych ramkach.
+
 ## Liczniki wirtualne
 
 Od jednego licznika wody można odjąć do trzech innych, na przykład

@@ -36,6 +36,7 @@
 #include "device_room.h"
 #include "backup_file.h"
 #include "device_health.h"
+#include "meter_keys.h"
 #include "gw_settings.h"
 #include <esp_heap_caps.h>
 #include <new>
@@ -239,6 +240,17 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "HTMLFormElement.prototype.submit.call(f);})"
         ".catch(function(){b.disabled=false;alert('Bramka teraz nie "
         "odpowiada. Spróbuj ponownie za kilka sekund.');});}"
+        // Klucz licznika: bramka od razu sprawdza go na odebranych ramkach
+        "function wmKey(b,f){var e=document.getElementById(b.dataset.e),"
+        "m=e.parentNode.querySelector('.wm');"
+        "if(!f&&!e.value.trim()){m.textContent='Wpisz klucz.';return;}"
+        "b.disabled=true;m.textContent='Sprawdzam...';"
+        "fetch('/licznik/klucz',{method:'POST',headers:{'X-GW-OTA':'1'},"
+        "body:new URLSearchParams({l:b.dataset.k,k:f?'':e.value,f:f?1:0})})"
+        ".then(function(r){return r.text().then(function(t){"
+        "m.textContent=t;b.disabled=false;if(r.ok)e.value='';});})"
+        ".catch(function(){b.disabled=false;"
+        "m.textContent='Bramka teraz nie odpowiada.';});}"
         // Co 5 s pobiera z /rf samą sekcję RF (1-2 KB zamiast całej strony,
         // której budowa w trakcie łączenia TLS kończyła się brakiem pamięci).
         // Wstrzymuje się, gdy karta jest ukryta albo ktoś wpisuje nazwę.
@@ -629,8 +641,10 @@ class RfDevicesHtml : public Supla::HtmlElement {
     DeviceView v = rfDevices.view(i);
     char buf[192];
     char ago[32];
-    sender->send(v.silent || v.batteryLow ? "<div class=\"rft warn\">"
-                                          : "<div class=\"rft\">");
+    const bool badKey = meterKeyFails(d.key);
+    sender->send(v.silent || v.batteryLow || badKey
+                     ? "<div class=\"rft warn\">"
+                     : "<div class=\"rft\">");
     sender->send("<div class=\"nm\">");
     sender->sendSafe(d.name[0] ? d.name : d.key);
     sender->send("</div>");
@@ -659,6 +673,10 @@ class RfDevicesHtml : public Supla::HtmlElement {
       sender->send("<small>");
       sender->sendSafe(rest);
       sender->send("</small>");
+    }
+    if (badKey) {
+      sender->send("<small class=\"msg\">Klucz licznika nie pasuje. Nowy "
+                   "wpisz w \"Wykryte w pobliżu\".</small>");
     }
     if (v.silent) {
       snprintf(buf, sizeof(buf),
@@ -762,7 +780,11 @@ class RfDevicesHtml : public Supla::HtmlElement {
       for (int i = 0; i < rfDevices.discoveredCount(); i++) {
         if (isNew(i, g)) inGroup++;
       }
+      MeterIssue issues[6];
+      int bad = g.band == 868 ? meterIssues(issues, 6) : 0;
+      inGroup += bad;
       openGroup(sender, 'n', g, inGroup);
+      for (int k = 0; k < bad; k++) sendMeterIssue(sender, issues[k], k);
       uint32_t leftS = autoAddLeftS(g.band);
       if (leftS) {
         char a[128];
@@ -933,6 +955,42 @@ class RfDevicesHtml : public Supla::HtmlElement {
     const DiscoveredDevice *d = rfDevices.discovered(i);
     return d && nearby(*d) && groupBand(d->band) == g.band &&
            rfDevices.findDevice(d->key) < 0;
+  }
+
+  // Licznik, którego klucz nie pasuje, z polem na nowy klucz
+  void sendMeterIssue(Supla::WebSender *sender, const MeterIssue &m, int row) {
+    char buf[320];
+    int i = rfDevices.findDevice(m.key);
+    sender->send("<div class=\"rfd\"><div><code>");
+    sender->send(m.key);
+    sender->send("</code> ");
+    sender->sendSafe(i >= 0 ? rfDevices.device(i).name : "Licznik wody Apator");
+    uint8_t pct = rssiToPercent(m.rssi);
+    snprintf(buf, sizeof(buf),
+             "<br><b class=\"weak\">%s</b><small>zasięg %u %% - %s, %lu s temu"
+             "</small><input id=\"wmk%d\" maxlength=\"60\" "
+             "autocomplete=\"off\" spellcheck=\"false\" style=\"max-width:360px\" "
+             "placeholder=\"klucz AES, 32 znaki\">",
+             m.custom ? "Wpisany klucz już nie pasuje"
+                      : "Klucz fabryczny nie pasuje",
+             pct, rangeName(pct), static_cast<unsigned long>(m.agoS), row);
+    sender->send(buf);
+    sender->send("<small class=\"wm\">Klucz ma właściciel licznika, zwykle "
+                 "wodociągi.</small></div><span class=\"rfb\">");
+    snprintf(buf, sizeof(buf),
+             "<button type=\"button\" data-e=\"wmk%d\" data-k=\"%s\" "
+             "onclick=\"wmKey(this,0)\">Zapisz klucz</button>",
+             row, m.key);
+    sender->send(buf);
+    if (m.custom) {
+      snprintf(buf, sizeof(buf),
+               "<button type=\"button\" data-e=\"wmk%d\" data-k=\"%s\" "
+               "onclick=\"wmKey(this,1)\">Fabryczny</button>",
+               row, m.key);
+      sender->send(buf);
+    }
+    if (i < 0) sendButton(sender, "rf_block", "Blokuj", m.key, row);
+    sender->send("</span></div>");
   }
 
   void sendDiscoveredRow(Supla::WebSender *sender, int i, uint32_t now) {
@@ -2276,7 +2334,11 @@ void RfDevices::processRequests() {
         *const_cast<DiscoveredDevice *>(d) = DiscoveredDevice();
       } else {
         int s = seenList.find(blockKey);
-        if (s >= 0) blockList.add(blockKey, seenList.at(s).label);
+        if (s >= 0) {
+          blockList.add(blockKey, seenList.at(s).label);
+        } else if (meterKeyFails(blockKey)) {
+          blockList.add(blockKey, "Licznik wody");
+        }
       }
       seenList.remove(blockKey);
     }
@@ -2347,6 +2409,7 @@ void RfDevices::loop() {
   autoAddTick(now);
   pairTick(now);
   healthTick(now);
+  meterKeysTick();
   syncWithCloud(now);
   seenTick(now);
   for (int i = 0; i < count; i++) {

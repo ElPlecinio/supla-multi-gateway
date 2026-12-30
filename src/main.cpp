@@ -33,6 +33,7 @@
 #include "online_update.h"
 #include "ota.h"
 #include "preview.h"
+#include "meter_keys.h"
 #include "range_page.h"
 #include "radio_group.h"
 #include "rf_devices.h"
@@ -290,12 +291,14 @@ void setup() {
   Gw::syncLoad();
   Gw::radioGroupsCreate();
   Gw::rfDevices.createChannels();
+  Gw::meterKeysLoad();
   Gw::rfDevices.createWebElements();
   suplaServer.getServerPtr()->addHandler(new LowMemGuard());
   Gw::otaBegin(suplaServer.getServerPtr());
   Gw::logPageBegin(suplaServer.getServerPtr());
   Gw::previewBegin(suplaServer.getServerPtr());
   Gw::rangePageBegin(suplaServer.getServerPtr());
+  Gw::meterKeysPageBegin(suplaServer.getServerPtr());
   // GET /rf: sama sekcja urządzeń radiowych dla auto-odświeżania strony
   suplaServer.getServerPtr()->on("/rf", HTTP_GET, []() {
     Supla::EspSender sender(suplaServer.getServerPtr());

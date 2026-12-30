@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.10",
-  "plik": "bramka-s3-0.7.10.bin",
-  "rozmiar": 2568768,
-  "sha256": "de325ba268ce0804d878a10e06e285234c378afdedb590a7ebc26080a99bfb81",
-  "opis": "Szerszy panel, ładniejsze kafelki, „Wróć do panelu” zawsze na dole i więcej wpisów w dzienniku."
+  "wersja": "0.7.11",
+  "plik": "bramka-s3-0.7.11.bin",
+  "rozmiar": 2574432,
+  "sha256": "b219a9b40ba17e9d89758947d79691bccfc97d7ad56bbcdbab625e0bdc278b76",
+  "opis": "Własny klucz licznika wody, gdy fabryczny nie pasuje, i pewniejszy odczyt licznika."
 }

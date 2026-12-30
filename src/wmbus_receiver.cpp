@@ -2,6 +2,7 @@
 #include "wmbus_receiver.h"
 
 #include "config.h"
+#include "meter_keys.h"
 #include "rf_receiver.h"
 
 #ifdef WMBUS_CS
@@ -9,7 +10,6 @@
 #include <SPI.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-#include <mbedtls/aes.h>
 #include <supla/log_wrapper.h>
 
 // Obiekt SPI z rtl_433_ESP.cpp. Musi być ten sam: blokada działa tylko
@@ -137,22 +137,6 @@ uint16_t crc16(const uint8_t *p, int n) {
 int lengthWithCrc(int l) {
   int n = l + 1;
   return n + 2 * (1 + (n > 10 ? (n - 10 + 15) / 16 : 0));
-}
-
-// Stan w litrach, -1 = klucz nie pasuje. Klucz fabryczny: 16 zer.
-int64_t apatorLitres(const uint8_t *f) {
-  uint8_t key[16] = {0}, iv[16], p[16];
-  memcpy(iv, f + 2, 8);
-  memset(iv + 8, f[11], 8);
-  mbedtls_aes_context c;
-  mbedtls_aes_init(&c);
-  mbedtls_aes_setkey_dec(&c, key, 128);
-  mbedtls_aes_crypt_cbc(&c, MBEDTLS_AES_DECRYPT, 16, iv, f + 13, p);
-  mbedtls_aes_free(&c);
-  if (p[0] != 0x2F) return -1;
-  static const int kMul[4] = {1, 10, 100, 1000};
-  uint32_t v = p[2] | p[3] << 8 | static_cast<uint32_t>(p[4]) << 16;
-  return (static_cast<int64_t>(v) * 16 + (p[1] & 15)) * kMul[(p[1] >> 4) & 3];
 }
 
 }  // namespace
@@ -290,9 +274,10 @@ void WmbusReceiver::handleFrame(const uint8_t *f, int len, int rssi,
     others++;
     return;
   }
-  int64_t litres = apatorLitres(f);
+  static_assert(kMeterFrame == 0x1C + 1);
+  int64_t litres = meterRead(f, rssi);
   if (litres < 0) {
-    badKey++;
+    if (litres == -1) badKey++;
     return;
   }
   char json[128];

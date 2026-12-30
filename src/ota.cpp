@@ -479,6 +479,8 @@ void handleCopyDone() {
 
 }  // namespace
 
+bool otaFromOurPage() { return fromOurPage(); }
+
 bool otaImageIsOurs(const uint8_t *data, size_t len) {
   if (len < 1000 || data[0] != 0xE9) return false;  // znacznik pliku ESP32
   return memmem(data, len, kMarker, kMarkerLen) != nullptr;

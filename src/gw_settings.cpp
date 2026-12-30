@@ -17,6 +17,7 @@ namespace {
 constexpr const char *kSilentKey = "gw_silent_h";
 constexpr const char *kAutoKey = "gw_autoupd";
 constexpr const char *kPreviewKey = "gw_preview";
+constexpr const char *kSeenKey = "gw_seen_n";
 constexpr int kNameMax = 60;
 const int kHours[] = {2, 6, 12, 24, 48};
 
@@ -44,6 +45,14 @@ class SettingsHtml : public Supla::HtmlElement {
           sender->selectOption(h, t, h == now);
         }
       });
+    });
+    sender->labeledField("gwseen", "Ile urządzeń w „Kiedyś widziane”", [&]() {
+      char buf[128];
+      snprintf(buf, sizeof(buf),
+               "<input type=\"number\" name=\"gwseen\" id=\"gwseen\" "
+               "min=\"%d\" max=\"%d\" value=\"%d\">",
+               RF_SEEN_MIN, RF_SEEN_MAX, seenLimit());
+      sender->send(buf);
     });
     bool open = previewOpen();
     sender->labeledField("gwprev", "Hasło do panelu", [&]() {
@@ -78,6 +87,13 @@ class SettingsHtml : public Supla::HtmlElement {
       if (cfg) cfg->setInt8(kPreviewKey, atoi(value) == 1 ? 1 : 0);
       return true;
     }
+    if (strcmp(key, "gwseen") == 0) {
+      int v = atoi(value);
+      if (cfg && v >= RF_SEEN_MIN && v <= RF_SEEN_MAX) {
+        cfg->setInt32(kSeenKey, v);
+      }
+      return true;
+    }
     if (strcmp(key, "gwsilent") == 0) {
       int v = atoi(value);
       for (int h : kHours) {
@@ -103,6 +119,13 @@ bool autoUpdate() {
   int8_t v = 0;
   auto cfg = Supla::Storage::ConfigInstance();
   return cfg && cfg->getInt8(kAutoKey, &v) && v == 1;
+}
+
+int seenLimit() {
+  int32_t v = RF_SEEN_DEFAULT;
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg) cfg->getInt32(kSeenKey, &v);
+  return v >= RF_SEEN_MIN && v <= RF_SEEN_MAX ? v : RF_SEEN_DEFAULT;
 }
 
 int silentHours() {

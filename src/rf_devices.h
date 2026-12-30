@@ -94,6 +94,7 @@ struct DiscoveredDevice {
   uint32_t firstSeenMs = 0;
   uint32_t lastSeenMs = 0;
   uint32_t count = 0;
+  uint32_t noted = 0;  // ile z tego policzyła już lista "Kiedyś widziane"
   uint16_t caps = 0;  // suma bitów RfCap ze wszystkich ramek
   uint64_t gpMask = 0;  // jw. dla GP_FIELDS
   uint16_t band = 433;
@@ -200,6 +201,7 @@ class RfDevices {
   bool doRestore();
   bool silent(int i, uint32_t now) const;
   void healthTick(uint32_t now);
+  void seenTick(uint32_t now);
   int planChannels(uint16_t caps, uint64_t gpMask, ChKind *out) const;
   int allocNumber();
 
@@ -234,6 +236,7 @@ class RfDevices {
   bool frozen = false;  // wczytana kopia czeka na restart, nie nadpisywać
   Supla::Element *alarm = nullptr;
   uint32_t healthCheckMs = 0;
+  uint32_t seenCheckMs = 0;
   int troubles = 0;
   uint32_t restartAtMs = 0;
   volatile bool addTxPending = false;

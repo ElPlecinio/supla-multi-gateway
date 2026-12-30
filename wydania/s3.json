@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.4",
-  "plik": "bramka-s3-0.7.4.bin",
-  "rozmiar": 2543776,
-  "sha256": "cdd471c6689f924a2c046286f5512612958f0751905bf01f76538fa0c559f180",
-  "opis": "Usuwanie urządzeń z Supla Cloud, hasło dopiero przy zmianach (do włączenia), planowy restart bez alarmu w dzienniku."
+  "wersja": "0.7.5",
+  "plik": "bramka-s3-0.7.5.bin",
+  "rozmiar": 2547136,
+  "sha256": "8c24c977b120740060434d878173f477801175952ace1d4c0f874e6bece65b37",
+  "opis": "Lista „Kiedyś widziane”: niedodane urządzenia z datami, liczba wpisów do ustawienia."
 }

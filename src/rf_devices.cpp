@@ -30,6 +30,7 @@
 #include "auto_add.h"
 #include "block_list.h"
 #include "cloud_sync.h"
+#include "seen_list.h"
 #include "list_io.h"
 #include "device_room.h"
 #include "backup_file.h"
@@ -351,6 +352,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
     sender->send("<div class=\"box\"><h3>Wykryte w pobliżu</h3>");
     sendDiscovered(sender);
     sender->send("</div>");
+    sendSeen(sender);
     sendBlocked(sender);
   }
 
@@ -669,6 +671,78 @@ class RfDevicesHtml : public Supla::HtmlElement {
         "kanały i historia w Supli zostaną.</p>");
   }
 
+  // Słyszane w ostatnich RF_NEARBY_MIN minutach. Bez zegara nie ma listy
+  // "Kiedyś widziane", więc wtedy nic stąd nie znika.
+  static bool nearby(const DiscoveredDevice &d) {
+    return d.count > 0 && (!seenClock() || millis() - d.lastSeenMs <=
+                                               RF_NEARBY_MIN * 60000UL);
+  }
+
+  static bool shownAsSeen(const SeenRec &r) {
+    const DiscoveredDevice *d = rfDevices.findDiscovered(r.key);
+    return !(d && nearby(*d)) && rfDevices.findDevice(r.key) < 0 &&
+           !blockList.contains(r.key);
+  }
+
+  static void dateText(uint32_t epoch, char *buf, size_t size) {
+    time_t t = epoch;
+    struct tm tm;
+    buf[0] = '\0';
+    if (localtime_r(&t, &tm)) strftime(buf, size, "%d.%m.%Y %H:%M", &tm);
+  }
+
+  void sendSeen(Supla::WebSender *sender) {
+    int n = 0;
+    for (int i = 0; i < seenList.size(); i++) n += shownAsSeen(seenList.at(i));
+    if (n == 0) {
+      sender->send(
+          "<div class=\"box\"><h3>Kiedyś widziane</h3><p>Pusto. Trafiają tu "
+          "niedodane urządzenia, których od pół godziny nie słychać.</p>"
+          "</div>");
+      return;
+    }
+    char buf[288];
+    snprintf(buf, sizeof(buf),
+             "<div class=\"box\"><h3>Kiedyś widziane</h3><details "
+             "data-g=\"rfsee\"><summary>Niedodane urządzenia: %d</summary>",
+             n);
+    sender->send(buf);
+    int i = -1;
+    for (int left = seenList.size(); left > 0; left--) {
+      i = seenList.next(i);
+      if (i < 0) break;
+      const SeenRec r = seenList.at(i);
+      if (!shownAsSeen(r)) continue;
+      char last[24], first[24];
+      dateText(r.last, last, sizeof(last));
+      dateText(r.first, first, sizeof(first));
+      sender->send("<div class=\"rfd\"><div><b>");
+      sender->send(last);
+      sender->send("</b> ");
+      sender->sendSafe(r.label);
+      sender->send("<br><code>");
+      sender->sendSafe(r.key);
+      sender->send("</code><br>");
+      sender->sendSafe(r.summary);
+      uint8_t pct = rssiToPercent(r.rssi);
+      snprintf(buf, sizeof(buf),
+               "<small>pierwszy raz %s, odebrano %lu, zasięg %u %% - %s"
+               "</small></div>",
+               first, static_cast<unsigned long>(r.frames), pct,
+               rangeName(pct));
+      sender->send(buf);
+      sendButton(sender, "rf_block", "Blokuj", r.key, i);
+      sender->send("</div>");
+    }
+    snprintf(buf, sizeof(buf),
+             "<p>Ostatnie %d urządzeń, od najnowszych. Gdy któreś znów nada, "
+             "wróci do \"Wykryte w pobliżu\" i tam je dodasz. "
+             "Ile ma ich być, ustawisz w \"Konfiguracji bramki\".</p>"
+             "</details></div>",
+             seenLimit());
+    sender->send(buf);
+  }
+
   // Domyślnie zwinięta, bo zagląda się tu rzadko
   void sendBlocked(Supla::WebSender *sender) {
     int n = blockList.size();
@@ -737,7 +811,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
   // Słyszane, jeszcze niedodane i z tej grupy
   bool isNew(int i, const BandGroup &g) {
     const DiscoveredDevice *d = rfDevices.discovered(i);
-    return d && d->count > 0 && groupBand(d->band) == g.band &&
+    return d && nearby(*d) && groupBand(d->band) == g.band &&
            rfDevices.findDevice(d->key) < 0;
   }
 
@@ -924,6 +998,7 @@ bool RfDevices::save() {
 void RfDevices::createChannels() {
   load();
   blockList.load();
+  seenList.load();
   // Kanały w PSRAM, żeby nie zabierały zwykłej pamięci RAM
   const uint32_t ram = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
   size_t before = heap_caps_get_free_size(ram);
@@ -1718,6 +1793,7 @@ void RfDevices::autoAddTick(uint32_t now) {
 
 // Nowa lista kanałów wymaga ponownej rejestracji w Supli
 void RfDevices::scheduleRestart(uint32_t now) {
+  seenList.flush();
   SuplaDevice.scheduleSoftRestart(kRestartDelayMs);
   restartAtMs = now | 1;
 }
@@ -1908,7 +1984,11 @@ void RfDevices::processRequests() {
         autoName(d->key, d->label, name, sizeof(name));
         blockList.add(blockKey, name);
         *const_cast<DiscoveredDevice *>(d) = DiscoveredDevice();
+      } else {
+        int s = seenList.find(blockKey);
+        if (s >= 0) blockList.add(blockKey, seenList.at(s).label);
       }
+      seenList.remove(blockKey);
     }
     blockPending = false;
   }
@@ -1972,6 +2052,7 @@ void RfDevices::loop() {
   pairTick(now);
   healthTick(now);
   syncWithCloud(now);
+  seenTick(now);
   for (int i = 0; i < count; i++) {
     Live &l = live[i];
     if (l.button && l.lastFrameMs) {
@@ -1987,6 +2068,36 @@ void RfDevices::loop() {
                RF_TH_TIMEOUT_MIN);
     }
   }
+}
+
+// Zapisuje niedodane urządzenia z datami. Czas liczony wstecz od teraz,
+// więc działa też dla ramek sprzed ustawienia zegara.
+void RfDevices::seenTick(uint32_t now) {
+  if (now - seenCheckMs < 10000) return;
+  seenCheckMs = now;
+  uint32_t clock = seenClock();
+  if (!clock) return;
+  int limit = seenLimit();
+  seenList.trim(limit);
+  for (auto &d : found) {
+    if (d.count == 0) continue;
+    if (findDevice(d.key) >= 0) {
+      seenList.remove(d.key);
+      continue;
+    }
+    if (d.count == d.noted) continue;
+    SeenRec r;
+    strlcpy(r.key, d.key, sizeof(r.key));
+    strlcpy(r.label, d.label, sizeof(r.label));
+    strlcpy(r.summary, d.summary, sizeof(r.summary));
+    r.first = clock - (now - d.firstSeenMs) / 1000;
+    r.last = clock - (now - d.lastSeenMs) / 1000;
+    r.band = d.band;
+    r.rssi = d.rssi;
+    seenList.note(r, d.count - d.noted, limit);
+    d.noted = d.count;
+  }
+  seenList.tick(now);
 }
 
 // Lokalizator, którego dawno nie słychać = "nie ma"

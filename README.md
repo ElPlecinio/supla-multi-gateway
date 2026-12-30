@@ -69,6 +69,11 @@ dioda stanu (GPIO2, przez rezystor). Bluetooth i WiFi są w samej płytce.
 Hasło chroni cały panel. W „Konfiguracji bramki” można ustawić, żeby pytała o nie
 dopiero przy zmianach; odczyty zobaczy wtedy każdy w Twojej sieci WiFi.
 
+## Kiedyś widziane
+
+Bramka zapamiętuje niedodane urządzenia, które słyszała: kiedy pierwszy i ostatni
+raz, z jakim odczytem i zasięgiem. Domyślnie 20 ostatnich, do ustawienia 5–50.
+
 ## Usuwanie urządzeń
 
 Po usunięciu kanału w Supla Cloud bramka usuwa urządzenie także u siebie i wpisuje

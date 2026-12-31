@@ -642,7 +642,7 @@ class RfDevicesHtml : public Supla::HtmlElement {
     char buf[192];
     char ago[32];
     const bool badKey = meterKeyFails(d.key);
-    sender->send(v.silent || v.batteryLow || badKey
+    sender->send(v.batteryLow || badKey
                      ? "<div class=\"rft warn\">"
                      : "<div class=\"rft\">");
     sender->send("<div class=\"nm\">");
@@ -678,13 +678,6 @@ class RfDevicesHtml : public Supla::HtmlElement {
       sender->send("<small class=\"msg\">Klucz licznika nie pasuje. Nowy "
                    "wpisz w \"Wykryte w pobliżu\".</small>");
     }
-    if (v.silent) {
-      snprintf(buf, sizeof(buf),
-               "<small class=\"msg\">Milczy ponad %d godz.</small>",
-               silentHours());
-      sender->send(buf);
-    }
-
     if (v.heard) {
       agoText(v.agoS, ago, sizeof(ago));
       snprintf(buf, sizeof(buf), "<small>ostatnio: %s</small>", ago);
@@ -1898,34 +1891,22 @@ bool RfDevices::doRestore() {
   return ok;
 }
 
-bool RfDevices::silent(int i, uint32_t now) const {
-  if (isVirtual(recs[i])) return false;  // alarm daje prawdziwy licznik
-  bool periodic = false;
-  for (int c = 0; c < recs[i].nch; c++) {
-    periodic = periodic || isPeriodicKind(recs[i].ch[c].kind);
-  }
-  // bez odczytu lastUpdateMs = 0, czyli czas od uruchomienia
-  return isSilent(periodic, now - live[i].lastUpdateMs,
-                  silentHours() * 3600000UL);
-}
-
-// Jeden kanał w Supli: któryś czujnik milczy albo ma słabą baterię
+// Jeden kanał w Supli: któryś czujnik ma słabą baterię
 void RfDevices::healthTick(uint32_t now) {
   if (now - healthCheckMs < 5000) return;
   healthCheckMs = now;
   int n = 0;
   int bad = 0;
   for (int i = 0; i < count; i++) {
-    if (silent(i, now) ||
-        isBatteryLow(live[i].batteryOk, live[i].batteryPct)) {
+    if (isBatteryLow(live[i].batteryOk, live[i].batteryPct)) {
       if (n++ == 0) bad = i;
     }
   }
   if ((n > 0) != (troubles > 0)) {
     SUPLA_LOG_INFO("RF: sensor alarm %s", n > 0 ? "on" : "off");
     if (n > 0) {
-      logEvent(LogLevel::Important, "Alarm czujników: %s, %s", recs[bad].name,
-               silent(bad, now) ? "milczy" : "słaba bateria");
+      logEvent(LogLevel::Important, "Alarm czujników: %s, słaba bateria",
+               recs[bad].name);
     } else {
       logEvent(LogLevel::Normal, "Alarm czujników ustąpił");
     }
@@ -1942,7 +1923,6 @@ DeviceView RfDevices::view(int i) const {
   return {l.summary,
           l.heard,
           l.hasData || l.lastEvent != 0,
-          silent(i, now),
           isBatteryLow(l.batteryOk, l.batteryPct),
           l.batteryOk,
           l.batteryPct,

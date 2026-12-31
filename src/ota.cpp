@@ -13,6 +13,7 @@
 
 #include "ble_receiver.h"
 #include "event_log.h"
+#include "link_log.h"
 #include "rf_devices.h"
 #include "gw_settings.h"
 #include "online_update.h"
@@ -421,8 +422,10 @@ void sendCopy() {
     srv->sendHeader("Cache-Control", "no-store");
     srv->setContentLength(len);
     srv->send(200, "application/octet-stream", "");
-    srv->sendContent(reinterpret_cast<const char *>(buf), len);
-    logEvent(LogLevel::Detail, "Pobrano kopię ustawień");
+    webSendStart();
+    if (webSend(srv, reinterpret_cast<const char *>(buf), len)) {
+      logEvent(LogLevel::Detail, "Pobrano kopię ustawień");
+    }
   }
   heap_caps_free(buf);
 }

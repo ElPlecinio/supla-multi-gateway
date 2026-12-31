@@ -1,4 +1,4 @@
-// Ocena urządzenia do kafelka i alarmu: cisza, bateria, kolory, zgodność przy
+// Ocena urządzenia do kafelka i alarmu: bateria, kolory, zgodność przy
 // zamianie. Same obliczenia, bez sprzętu.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
@@ -7,16 +7,6 @@
 #include <stdint.h>
 
 namespace Gw {
-
-// Czy taki pomiar przychodzi regularnie (numery z ChKind). Pilot, czujnik
-// otwarcia, ruch i lokalizator milczą całymi dniami i to jest w porządku.
-constexpr bool isPeriodicKind(uint8_t kind) {
-  return (kind >= 1 && kind <= 8) || kind == 13;
-}
-
-constexpr bool isSilent(bool periodic, uint32_t quietMs, uint32_t limitMs) {
-  return periodic && quietMs > limitMs;
-}
 
 // ok: -1 = nie wiadomo, pct: -1 = czujnik podaje tylko dobra/słaba
 constexpr bool isBatteryLow(int ok, int pct) {

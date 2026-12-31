@@ -2,14 +2,12 @@
 #include "event_log.h"
 
 #include <Arduino.h>
-#include <SuplaDevice.h>
-#include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <stdarg.h>
 #include <string.h>
 #include <time.h>
 
-#include "rf_devices.h"
+#include "link_log.h"
 
 namespace Gw {
 namespace {
@@ -19,10 +17,10 @@ struct Entry {
   uint32_t upS;
   LogLevel level;
   bool earlier;  // sprzed ostatniego restartu
-  char text[102];
+  char text[150];
 };
 
-constexpr uint32_t kMagic = 0x474C4F32;
+constexpr uint32_t kMagic = 0x474C4F33;
 constexpr int kKept = 30;
 
 struct Kept {
@@ -86,18 +84,28 @@ void sendEscaped(String *out, const char *s) {
   }
 }
 
-void sendLog() {
+constexpr size_t kPerPage = 200;
+
+// Strona po 200 wpisów (?od=200 to następne) albo całość jako tekst
+void sendLog(bool text) {
+  webSendStart();
+  size_t from = text ? 0 : strtoul(web->arg("od").c_str(), nullptr, 10);
+  if (from >= capacity) from = 0;
   web->sendHeader("Cache-Control", "no-store");
   web->setContentLength(CONTENT_LENGTH_UNKNOWN);
-  web->send(200, "text/html; charset=utf-8", kPage);
+  web->send(200, text ? "text/plain; charset=utf-8"
+                      : "text/html; charset=utf-8", "");
+  if (!text && !webSend(web, kPage, sizeof(kPage) - 1)) return;
   String out;
   out.reserve(1400);
   uint32_t nowEpoch = clockNow();
   uint32_t nowUp = millis() / 1000;
-  for (size_t i = 0;; i++) {
+  size_t total = 0;
+  for (size_t i = from; text || i < from + kPerPage; i++) {
     Entry e;
     bool any = false;
     portENTER_CRITICAL(&mux);
+    total = used;
     if (i < used) {
       e = ring[(head + capacity - 1 - i) % capacity];
       any = true;
@@ -117,27 +125,48 @@ void sendLog() {
       snprintf(when, sizeof(when), "%lu s od startu",
                static_cast<unsigned long>(e.upS));
     }
-    out += "<tr class=\"l";
-    out += static_cast<int>(e.level);
-    out += "\"><td>";
-    out += when;
-    out += "</td><td>";
-    sendEscaped(&out, e.text);
-    out += "</td></tr>";
+    if (text) {
+      out += when;
+      out += '\t';
+      out += e.text;
+      out += '\n';
+    } else {
+      out += "<tr class=\"l";
+      out += static_cast<int>(e.level);
+      out += "\"><td>";
+      out += when;
+      out += "</td><td>";
+      sendEscaped(&out, e.text);
+      out += "</td></tr>";
+    }
     if (out.length() > 1000) {
-      web->sendContent(out);
+      if (!webSend(web, out.c_str(), out.length())) return;
       out = "";
     }
   }
-  char tail[256];
-  snprintf(tail, sizeof(tail),
-           "</table><p>Miejsca na %u wpisów. Pominięte z braku pamięci: %lu."
-           "</p></div><nav><a href=\"/\">Wróć do panelu</a></nav></body></html>",
-           static_cast<unsigned>(capacity),
-           static_cast<unsigned long>(skipped));
-  out += tail;
-  web->sendContent(out);
-  web->sendContent("");
+  if (!text) {
+    char tail[200];
+    out += "</table><p>";
+    if (from) {
+      snprintf(tail, sizeof(tail), "<a href=\"/dziennik?od=%u\">Nowsze</a><br>",
+               static_cast<unsigned>(from > kPerPage ? from - kPerPage : 0));
+      out += tail;
+    }
+    if (total > from + kPerPage) {
+      snprintf(tail, sizeof(tail), "<a href=\"/dziennik?od=%u\">Starsze</a><br>",
+               static_cast<unsigned>(from + kPerPage));
+      out += tail;
+    }
+    snprintf(tail, sizeof(tail),
+             "<a href=\"/dziennik.txt\">Cały dziennik jako tekst</a></p>"
+             "<p>Wpisów: %u z %u. Pominięte z braku pamięci: %lu.",
+             static_cast<unsigned>(total), static_cast<unsigned>(capacity),
+             static_cast<unsigned long>(skipped));
+    out += tail;
+    out += "</p></div><nav><a href=\"/\">Wróć do panelu</a></nav>"
+           "</body></html>";
+  }
+  if (webSend(web, out.c_str(), out.length())) web->sendContent("");
 }
 
 }  // namespace
@@ -185,56 +214,10 @@ void logEvent(LogLevel level, const char *fmt, ...) {
   portEXIT_CRITICAL(&mux);
 }
 
-void logLoop() {
-  static uint32_t last = 0;
-  static bool wifi = false;
-  static bool supla = false;
-  static uint32_t suplaLost = 0;  // 0 = pierwsze połączenie po starcie
-  static uint32_t status = 0;
-  if (millis() - last < 1000) return;
-  last = millis();
-  bool w = WiFi.status() == WL_CONNECTED;
-  if (w != wifi) {
-    wifi = w;
-    if (w) {
-      logEvent(LogLevel::Normal, "Połączono z WiFi, kanał %d, sygnał %d dBm",
-               static_cast<int>(WiFi.channel()), static_cast<int>(WiFi.RSSI()));
-    } else if (SuplaDevice.getCurrentStatus() != STATUS_SOFTWARE_RESET) {
-      logEvent(LogLevel::Important, "Utracono połączenie z WiFi");
-    }
-  }
-  bool s = SuplaDevice.getCurrentStatus() == STATUS_REGISTERED_AND_READY;
-  if (s != supla) {
-    supla = s;
-    if (s) {
-      if (suplaLost) {
-        logEvent(LogLevel::Normal, "Połączono z Suplą po przerwie %lu s",
-                 static_cast<unsigned long>((last - suplaLost) / 1000));
-      } else {
-        logEvent(LogLevel::Normal, "Połączono z Suplą");
-      }
-    } else if (SuplaDevice.getCurrentStatus() == STATUS_SOFTWARE_RESET) {
-      logEvent(LogLevel::Normal, "Planowy restart bramki");
-    } else {
-      suplaLost = last | 1;
-      logEvent(LogLevel::Important, "Utracono połączenie z Suplą");
-    }
-  }
-  if (last - status >= 60 * 60000UL) {
-    status = last;
-    int dbm = WiFi.RSSI();
-    logEvent(LogLevel::Detail,
-             "Stan: działa %lu godz., WiFi %d %%, wolny RAM %u KB",
-             static_cast<unsigned long>(last / 3600000UL),
-             w ? rssiToPercent(dbm) : 0,
-             static_cast<unsigned>(heap_caps_get_free_size(
-                 MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) / 1024));
-  }
-}
-
 void logPageBegin(WebServer *server) {
   web = server;
-  web->on("/dziennik", HTTP_GET, sendLog);
+  web->on("/dziennik", HTTP_GET, []() { sendLog(false); });
+  web->on("/dziennik.txt", HTTP_GET, []() { sendLog(true); });
 }
 
 }  // namespace Gw

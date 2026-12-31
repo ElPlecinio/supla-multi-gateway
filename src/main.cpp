@@ -27,6 +27,7 @@
 #include "fram_i2c_storage.h"
 #include "cloud_sync.h"
 #include "event_log.h"
+#include "link_log.h"
 #include "gw_settings.h"
 #include "panel_page.h"
 #include "tx433.h"
@@ -56,6 +57,7 @@ class LowMemGuard : public RequestHandler {
                  const String &uri) override {
     (void)server;
     (void)method;
+    Gw::webRequest(uri.c_str());  // każde żądanie przechodzi najpierw tędy
     if (uri != "/" && uri != "/rf" && uri != "/beta") return false;
     return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL) <
                GW_WEB_MIN_BLOCK ||
@@ -326,6 +328,7 @@ void setup() {
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   // 25 = pierwsza wersja protokołu, która przesyła podurządzenia (grupy)
+  Gw::linkLogBegin();
   SuplaDevice.begin(GW_PROTO);
 
 #ifdef GW_DIAG
@@ -346,7 +349,10 @@ void setup() {
 }
 
 void loop() {
+  Gw::loopTurn();
+  Gw::loopMark("Supla, WiFi i strony WWW");
   SuplaDevice.iterate();
+  Gw::loopMark("odbiór radiowy");
   Gw::radioGroupsLoop();
 
   Gw::rfReceiver.loop();
@@ -356,9 +362,12 @@ void loop() {
     Gw::ledFrame(ev.band);
     Gw::rfDevices.handle(ev);
   }
+  Gw::loopMark("lista urządzeń");
   Gw::rfDevices.loop();
+  Gw::loopMark("nadawanie 433 MHz");
   Gw::txLoop();
-  Gw::logLoop();
+  Gw::loopMark("dziennik i aktualizacje");
+  Gw::linkLogLoop();
   Gw::otaLoop();
   Gw::netUpdateLoop();
   Gw::ledLoop();

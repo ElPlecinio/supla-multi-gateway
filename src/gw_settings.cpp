@@ -14,12 +14,10 @@
 namespace Gw {
 namespace {
 
-constexpr const char *kSilentKey = "gw_silent_h";
 constexpr const char *kAutoKey = "gw_autoupd";
 constexpr const char *kPreviewKey = "gw_preview";
 constexpr const char *kSeenKey = "gw_seen_n";
 constexpr int kNameMax = 60;
-const int kHours[] = {2, 6, 12, 24, 48};
 
 class SettingsHtml : public Supla::HtmlElement {
  public:
@@ -35,16 +33,6 @@ class SettingsHtml : public Supla::HtmlElement {
       sender->send(buf);
       sender->sendSafe(Supla::RegisterDevice::getName());
       sender->send("\">");
-    });
-    int now = silentHours();
-    sender->labeledField("gwsilent", "Alarm, gdy czujnik milczy ponad", [&]() {
-      sender->selectTag("gwsilent", "gwsilent").body([&]() {
-        for (int h : kHours) {
-          char t[16];
-          snprintf(t, sizeof(t), "%d godz.", h);
-          sender->selectOption(h, t, h == now);
-        }
-      });
     });
     sender->labeledField("gwseen", "Ile urządzeń w „Kiedyś widziane”", [&]() {
       char buf[128];
@@ -94,13 +82,6 @@ class SettingsHtml : public Supla::HtmlElement {
       }
       return true;
     }
-    if (strcmp(key, "gwsilent") == 0) {
-      int v = atoi(value);
-      for (int h : kHours) {
-        if (cfg && h == v) cfg->setInt32(kSilentKey, v);
-      }
-      return true;
-    }
     return false;
   }
 };
@@ -126,13 +107,6 @@ int seenLimit() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) cfg->getInt32(kSeenKey, &v);
   return v >= RF_SEEN_MIN && v <= RF_SEEN_MAX ? v : RF_SEEN_DEFAULT;
-}
-
-int silentHours() {
-  int32_t v = RF_SILENT_HOURS;
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) cfg->getInt32(kSilentKey, &v);
-  return v >= 1 && v <= 168 ? v : RF_SILENT_HOURS;
 }
 
 }  // namespace Gw

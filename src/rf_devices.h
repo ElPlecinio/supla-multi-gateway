@@ -78,7 +78,6 @@ struct DeviceView {
   const char *summary;  // ostatni odczyt bez baterii
   bool heard;           // był odczyt od uruchomienia
   bool fresh;           // odczyt jest aktualny
-  bool silent;          // milczy dłużej niż silentHours()
   bool batteryLow;
   int8_t batteryOk;     // -1 = brak informacji
   int8_t batteryPct;    // -1 = tylko dobra/słaba
@@ -212,7 +211,6 @@ class RfDevices {
   void doRename(const char *key, const char *name);
   void doReplace(const char *oldKey, const char *newKey);
   bool doRestore();
-  bool silent(int i, uint32_t now) const;
   void healthTick(uint32_t now);
   void seenTick(uint32_t now);
   int planChannels(uint16_t caps, uint64_t gpMask, ChKind *out) const;

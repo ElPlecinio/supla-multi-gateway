@@ -12,7 +12,6 @@ namespace Gw {
 void logBegin();  // w setup(), przed pierwszym wpisem
 void logEvent(LogLevel level, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
-void logLoop();  // połączenie z WiFi i Suplą
 void logPageBegin(WebServer *server);  // po otaBegin(), chroni ją hasło
 
 }  // namespace Gw

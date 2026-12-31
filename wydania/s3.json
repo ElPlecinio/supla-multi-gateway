@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.11",
-  "plik": "bramka-s3-0.7.11.bin",
-  "rozmiar": 2574432,
-  "sha256": "b219a9b40ba17e9d89758947d79691bccfc97d7ad56bbcdbab625e0bdc278b76",
-  "opis": "Własny klucz licznika wody, gdy fabryczny nie pasuje, i pewniejszy odczyt licznika."
+  "wersja": "0.7.12",
+  "plik": "bramka-s3-0.7.12.bin",
+  "rozmiar": 2585088,
+  "sha256": "6be1bbb1709f455f6d1e92058f31bd236e63abc415eeb6e2e6e8ebf1236530dd",
+  "opis": "Dziennik na 1000 wpisów z przyczynami i kodami przerw, bez alarmu ciszy czujników."
 }

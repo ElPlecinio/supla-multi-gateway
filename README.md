@@ -140,9 +140,11 @@ przestaw antenę i porównaj. Po włączeniu dźwięku wyższy ton oznacza lepsz
 
 ### Pozostałe funkcje
 
-- alarm w Supli, gdy czujnik zamilknie albo ma słabą baterię
+- alarm w Supli, gdy czujnik ma słabą baterię
 - „Kiedyś widziane”: niedodane urządzenia, które bramka kiedyś słyszała
-- dziennik zdarzeń i kopia listy urządzeń do pliku
+- dziennik do 1000 zdarzeń z przyczynami i kodami przerw w WiFi i Supli; po zerwaniu
+  połączenia z Suplą bramka sprawdza pingiem router i internet (1.1.1.1)
+- kopia listy urządzeń do pliku
 - podgląd odczytów bez hasła, jeśli włączysz go w „Konfiguracji bramki”
 
 ## Co pokazuje dioda

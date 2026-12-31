@@ -7,7 +7,7 @@
 #define GW_PROTO 25
 #define GW_STR2(x) #x
 #define GW_STR(x) GW_STR2(x)
-#define GW_SW_VERSION "0.7.11-s3-p" GW_STR(GW_PROTO)
+#define GW_SW_VERSION "0.7.12-s3-p" GW_STR(GW_PROTO)
 static_assert(sizeof(GW_SW_VERSION) <= 21, "Supla przyjmuje 20 znaków");
 #define GW_HOSTNAME_PREFIX "SUPLA-RF-GW"
 
@@ -88,7 +88,6 @@ static_assert(sizeof(GW_SW_VERSION) <= 21, "Supla przyjmuje 20 znaków");
 #define RF_CH_MAX 124
 #define RF_CH_ALARM 124    // "Alarm czujników"
 #define RF_CH_SWITCH 125   // 125-127: "Auto dodawanie"
-#define RF_SILENT_HOURS 6  // domyślny czas ciszy do alarmu, zmiana w panelu
 #define RF_AUTO_ADD_MIN 10    // po ilu minutach auto dodawanie się wyłącza
 #define RF_AUTO_WAIT_MS 6000  // zbiera kilka urządzeń przed jednym restartem
 #define RF_BLOCK_MAX 40       // ile urządzeń mieści czarna lista

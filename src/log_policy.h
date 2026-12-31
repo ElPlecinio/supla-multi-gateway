@@ -19,7 +19,7 @@ constexpr LogLevel logMinLevel(size_t freeRam) {
 // Liczba wpisów: najwyżej 1/32 wolnej pamięci PSRAM
 constexpr size_t logCapacity(size_t freePsram, size_t entrySize) {
   size_t n = freePsram / 32 / entrySize;
-  return n > 600 ? 600 : n;
+  return n > 1000 ? 1000 : n;
 }
 
 constexpr uint32_t kReadingLogMs = 60 * 60000UL;

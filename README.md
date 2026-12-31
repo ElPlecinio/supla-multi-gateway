@@ -143,9 +143,10 @@ przestaw antenę i porównaj. Po włączeniu dźwięku wyższy ton oznacza lepsz
 - alarm w Supli, gdy czujnik ma słabą baterię
 - „Kiedyś widziane”: niedodane urządzenia, które bramka kiedyś słyszała
 - dziennik do 1000 zdarzeń z przyczynami i kodami przerw w WiFi i Supli; po zerwaniu
-  połączenia z Suplą bramka sprawdza pingiem router i internet (1.1.1.1)
+  połączenia z Suplą bramka sprawdza pingiem router i internet (1.1.1.1); błędy przetrwają brak prądu i znikają
+  dopiero przez nowsze błędy albo przycisk „Wyczyść dziennik”
 - kopia listy urządzeń do pliku
-- podgląd odczytów bez hasła, jeśli włączysz go w „Konfiguracji bramki”
+- podgląd odczytów i dziennik bez hasła, jeśli włączysz go w „Konfiguracji bramki”
 
 ## Co pokazuje dioda
 

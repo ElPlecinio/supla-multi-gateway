@@ -105,11 +105,13 @@ bool guard(WebServer &server, Middleware::Callback next) {
     case Access::Login:
       break;
   }
-  // Sam podgląd bez hasła, jeśli właściciel tak ustawił. Przeglądarka, która
+  // Sam podgląd i dziennik bez hasła, jeśli właściciel tak ustawił. Przeglądarka, która
   // już się logowała, dostaje pytanie o hasło i odpowiada na nie sama.
   if (server.method() == HTTP_GET && previewOpen() && hostOk() &&
       !server.hasHeader("Authorization") && !server.hasArg("panel")) {
-    if (uri == "/podglad") return next();
+    if (uri == "/podglad" || uri == "/dziennik" || uri == "/dziennik.txt") {
+      return next();
+    }
     if (uri == "/") {
       previewSendPage();
       return true;

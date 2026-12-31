@@ -368,6 +368,7 @@ void loop() {
   Gw::txLoop();
   Gw::loopMark("dziennik i aktualizacje");
   Gw::linkLogLoop();
+  Gw::logSaveLoop();
   Gw::otaLoop();
   Gw::netUpdateLoop();
   Gw::ledLoop();

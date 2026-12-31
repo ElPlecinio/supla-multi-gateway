@@ -164,7 +164,7 @@ void probeLoop() {
   const char *verdict = ok         ? "internet działa, problem z serwerem Supli"
                         : routerOk ? "router działa, brak internetu"
                                    : "brak łączności już do routera (WiFi)";
-  logEvent(LogLevel::Normal, "Test sieci: router %d/%d, internet %d/%d: %s",
+  logEvent(LogLevel::Important, "Test sieci: router %d/%d, internet %d/%d: %s",
            routerOk, kPings, ok, kPings, verdict);
 }
 
@@ -227,7 +227,7 @@ void linkNote(int kind, int code) {
       low = {};
       break;
     case 8:
-      logEvent(LogLevel::Normal, "Ponowne uruchomienie WiFi po nieudanych "
+      logEvent(LogLevel::Important, "Ponowne uruchomienie WiFi po nieudanych "
                                  "próbach połączenia");
       break;
     case 10:  // rozłączenie po stronie bramki, przyczyna podana wcześniej
@@ -281,7 +281,7 @@ void linkLogLoop() {
       reasonLogged = wifiReason;
     } else if (reasonLogged != wifiReason) {
       reasonLogged = wifiReason;
-      logEvent(LogLevel::Normal, "WiFi, nieudana próba: %s", why);
+      logEvent(LogLevel::Important, "WiFi, nieudana próba: %s", why);
     }
   }
   dropsSeen = drops;
@@ -339,7 +339,7 @@ void linkLogLoop() {
     tries++;
     if (strcmp(cause, logged) != 0) {
       strlcpy(logged, cause, sizeof(logged));
-      logEvent(LogLevel::Normal, "Supla, nieudana próba: %s", cause);
+      logEvent(LogLevel::Important, "Supla, nieudana próba: %s", cause);
     }
   }
   // Dłuższa przerwa: test sieci co 5 minut

@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev8",
+      "plik": "bramka-s3-0.7.17-dev8.bin",
+      "rozmiar": 2628816,
+      "sha256": "4de69ed02b2ae8fc6ccc5e84362980da455d06d7d3d01fe36497e681e897ca7d",
+      "opis": "Kontrola modułu 433 co 15 s: przywraca zgubione ustawienia i wznawia odbiór. Stan odbioru 433 w dzienniku. Zawiera zmiany z dev1-dev7."
+    },
+    {
       "wersja": "0.7.17-dev7",
       "plik": "bramka-s3-0.7.17-dev7.bin",
       "rozmiar": 2627408,

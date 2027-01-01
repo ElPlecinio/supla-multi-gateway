@@ -11,5 +11,6 @@ void scanPageBegin(WebServer *server);  // po otaBegin(), chroni ją hasło
 // Bramka chce nadać na 433 MHz: przerywa skan albo nasłuch.
 // true = moduł jest jeszcze zajęty
 bool scanRelease433();
+bool scanUses433();  // skan albo nasłuch zajmuje moduł 433
 
 }  // namespace Gw

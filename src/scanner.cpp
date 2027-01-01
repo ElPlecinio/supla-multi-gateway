@@ -583,8 +583,10 @@ void handlePost() {
 
 }  // namespace
 
+bool scanUses433() { return mode != Mode::Idle && uses433; }
+
 bool scanRelease433() {
-  if (mode == Mode::Idle || !uses433) return false;
+  if (!scanUses433()) return false;
   stop = true;
   return true;
 }

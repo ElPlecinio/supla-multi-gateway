@@ -13,6 +13,7 @@
 #include "event_log.h"
 #include "meter_fields.h"
 #include "raw_log.h"
+#include "scanner.h"
 #include "tx433.h"
 
 #ifndef RF_MODULE_FREQUENCY
@@ -122,9 +123,35 @@ bool decodeFixedCode(const int *pulse, const int *gap, int n, uint32_t *out,
   return false;
 }
 
+// Kontrola modułu: po zaniku napięcia CC1101 wraca do ustawień fabrycznych
+// i milczy, choć program uważa go za sprawny
+constexpr int kRegs = 0x2F;  // rejestry ustawień 0x00-0x2E
+constexpr uint8_t kStateRx = 13;
+uint8_t goodRegs[kRegs];  // zapamiętane po udanym starcie
+volatile uint32_t signals = 0;  // wszystkie sygnały, także nierozpoznane
+
+// Te zmienia sam układ przy strojeniu albo nadawanie
+constexpr bool isStableReg(int reg) { return reg < 0x22 || reg > 0x26; }
+static_assert(isStableReg(0x0D) && !isStableReg(0x22) && !isStableReg(0x26) &&
+              isStableReg(0x2E));
+
+int changedRegs() {
+  int n = 0;
+  for (int i = 0; i < kRegs; i++) {
+    if (isStableReg(i) && radio.SPIreadRegister(i) != goodRegs[i]) n++;
+  }
+  return n;
+}
+
+void restartRx() {
+  radio.SPIsendCommand(RADIOLIB_CC1101_CMD_IDLE);
+  radio.SPIsendCommand(RADIOLIB_CC1101_CMD_RX);
+}
+
 // Wołane z zadania dekodera biblioteki, po jej własnych dekoderach
 void onRawPulses(const int *pulse, const int *gap, unsigned int count,
                  unsigned long duration, int rssi) {
+  signals = signals + 1;
   const int n = static_cast<int>(count);
   if (n < 16) {
     return;
@@ -186,6 +213,9 @@ bool RfReceiver::start(int tries) {
   running = rtl_433_ESP::isInitialized() &&
             rtl_433_ESP::lastError() == rtl_433_ESPError::None;
   if (running) {
+    rtl_433_ESP::spiTake(portMAX_DELAY);
+    for (int i = 0; i < kRegs; i++) goodRegs[i] = radio.SPIreadRegister(i);
+    rtl_433_ESP::spiGive();
     rf.enableReceiver();
     SUPLA_LOG_INFO("RF: CC1101 433 MHz receiver started (%.2f MHz)",
                    (double)RF_MODULE_FREQUENCY);
@@ -213,9 +243,82 @@ void RfReceiver::describeFailure(char *out, size_t size) const {
   }
 }
 
+void RfReceiver::checkChip(uint32_t now) {
+  static uint32_t last = 0;
+  static uint32_t tunedAt = 0;
+  static uint32_t fixes = 0;
+  static bool silent = false;
+  if (now - last < 15000 || txBusy() || scanUses433()) return;
+  last = now;
+  if (!rtl_433_ESP::spiTake(50)) return;
+  const int version = radio.getChipVersion();
+  const bool answers = version > 0 && version != 0xFF;
+  int changed = answers ? changedRegs() : 0;
+  if (changed) changed = changedRegs();  // pojedynczy błąd odczytu to nie awaria
+  int state = radio.SPIreadRegister(RADIOLIB_CC1101_REG_MARCSTATE) & 0x1F;
+  if (answers && changed) {
+    radio.SPIsendCommand(RADIOLIB_CC1101_CMD_IDLE);
+    for (int i = 0; i < kRegs; i++) radio.SPIwriteRegister(i, goodRegs[i]);
+    restartRx();
+  } else if (answers && state != kStateRx) {
+    delay(3);  // mógł się właśnie stroić
+    state = radio.SPIreadRegister(RADIOLIB_CC1101_REG_MARCSTATE) & 0x1F;
+    if (state != kStateRx) restartRx();
+  } else if (answers && now - tunedAt >= 5 * 60000UL) {
+    // Strojenie od nowa: po zmianie temperatury układ potrafi ogłuchnąć
+    const auto s = rtl_433_ESP::statusSnapshot();
+    if (s.currentRssi <= s.rssiThreshold) {
+      tunedAt = now;
+      restartRx();
+    }
+  }
+  const int left = answers && changed ? changedRegs() : 0;
+  rtl_433_ESP::spiGive();
+
+  if (answers == silent) {
+    silent = !answers;
+    logEvent(silent ? LogLevel::Important : LogLevel::Normal,
+             silent ? "Radio 433 MHz przestało odpowiadać (wersja układu 0x%02X)"
+                    : "Radio 433 MHz znów odpowiada (wersja układu 0x%02X)",
+             static_cast<unsigned>(version) & 0xFF);
+  }
+  const bool stopped = answers && !changed && state != kStateRx;
+  if (!answers || (!changed && !stopped)) return;
+  fixes++;
+  if (fixes > 5 && fixes % 50) return;  // nie zapełniać dziennika
+  if (changed) {
+    logEvent(LogLevel::Important,
+             "Radio 433 MHz zgubiło ustawienia (%d z %d), %s, raz nr %lu",
+             changed, kRegs, left ? "nie udało się przywrócić" : "przywrócone",
+             static_cast<unsigned long>(fixes));
+  } else {
+    logEvent(LogLevel::Important,
+             "Radio 433 MHz przerwało odbiór (stan %d), wznowione, raz nr %lu",
+             state, static_cast<unsigned long>(fixes));
+  }
+}
+
+// Stan odbioru po 1 i 5 minutach od startu, potem co godzinę
+void RfReceiver::logState(uint32_t now) {
+  static uint32_t next = 60000;
+  if (static_cast<int32_t>(now - next) < 0 || scanUses433()) return;
+  next = now + (now < 4 * 60000UL ? 4 * 60000UL : 60 * 60000UL);
+  const auto s = rtl_433_ESP::statusSnapshot();
+  logEvent(LogLevel::Normal,
+           "Radio 433 MHz: tło %d dBm, próg %d, teraz %d; sygnały %lu, "
+           "odczytane %lu, utracone %u",
+           s.averageRssi, s.rssiThreshold, s.currentRssi,
+           static_cast<unsigned long>(signals),
+           static_cast<unsigned long>(received),
+           s.droppedCaptureBuffers + s.droppedDecoderQueue);
+}
+
 void RfReceiver::loop() {
   if (running) {
     rf.loop();
+    const uint32_t now = millis();
+    checkChip(now);
+    logState(now);
     return;
   }
   // Moduł nie ruszył: ponawiaj co minutę, po 10 próbach co 10 minut

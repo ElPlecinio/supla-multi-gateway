@@ -78,6 +78,8 @@ class RfReceiver {
   static bool parse(const char *json, RfEvent *ev);
 
   bool start(int tries);
+  void checkChip(uint32_t now);
+  void logState(uint32_t now);
 
   bool running = false;
   volatile uint32_t received = 0;

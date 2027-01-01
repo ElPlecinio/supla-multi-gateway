@@ -66,7 +66,7 @@ Opcjonalnie: pamięć FRAM MB85RC256V (SDA GPIO8, SCL GPIO9) i zewnętrzna dioda
 Potrzebujesz komputera z Chrome albo Edge i kabla USB, który przesyła dane.
 
 1. Pobierz plik
-   [bramka-s3-0.7.11-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.11-pierwsza-instalacja.bin).
+   [bramka-s3-0.7.13-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.13-pierwsza-instalacja.bin).
 2. Podłącz płytkę do komputera. Jeśli ma dwa gniazda USB, użyj opisanego UART lub COM.
 3. Otwórz <https://espressif.github.io/esptool-js/>, kliknij **Connect** i wybierz port płytki.
 4. Wskaż pobrany plik, a w polu **Flash Address** wpisz `0x0`.

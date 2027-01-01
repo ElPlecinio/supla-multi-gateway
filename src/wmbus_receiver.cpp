@@ -187,6 +187,13 @@ void WmbusReceiver::tune(int32_t hz) {
   startRx();
 }
 
+bool WmbusReceiver::pause(bool on) {
+  pauseAsked = on;
+  if (taskHandle) xTaskNotifyGive(taskHandle);
+  for (int i = 0; i < 150 && paused != on; i++) vTaskDelay(pdMS_TO_TICKS(10));
+  return paused == on;
+}
+
 void WmbusReceiver::taskEntry(void *arg) {
   static_cast<WmbusReceiver *>(arg)->task();
 }
@@ -195,6 +202,15 @@ void WmbusReceiver::task() {
   uint32_t lastCheck = millis();
   for (;;) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+    if (pauseAsked) {
+      paused = true;
+      continue;
+    }
+    if (paused) {
+      running = initChip();
+      tuning.begin(millis(), offsetHz);  // cisza w czasie skanu się nie liczy
+      paused = false;
+    }
     if (running && digitalRead(WMBUS_GDO0)) receive();
     uint32_t now = millis();
     if (now - lastCheck < 10000) continue;

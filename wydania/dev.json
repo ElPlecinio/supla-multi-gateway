@@ -1,11 +1,18 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev4",
+      "plik": "bramka-s3-0.7.17-dev4.bin",
+      "rozmiar": 2622528,
+      "sha256": "0c10d39bab09649b7bebfb274ea07c2f50ec182dbbaab7f1020fb6100571662f",
+      "opis": "Skaner innych częstotliwości (/skaner, wejście z Nierozpoznanych) i nasłuch 433 na wybranej. Zastępuje dev3, w której skanera zabrakło."
+    },
+    {
       "wersja": "0.7.17-dev3",
       "plik": "bramka-s3-0.7.17-dev3.bin",
       "rozmiar": 2610016,
       "sha256": "9c10a5e1cb563f7a47dd9510e8cfddd7f29189214f1208007ac4a3fb975fe225",
-      "opis": "Skaner innych częstotliwości (strona /skaner, wejście z Nierozpoznanych) i nasłuch 433 na wybranej. Zawiera też zmiany z dev1 i dev2."
+      "opis": "Nieudane wydanie: skanera tu nie ma, działa jak dev2. Zainstaluj dev4."
     },
     {
       "wersja": "0.7.17-dev2",

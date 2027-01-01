@@ -37,6 +37,7 @@
 #include "meter_keys.h"
 #include "range_page.h"
 #include "raw_log.h"
+#include "scanner.h"
 #include "radio_group.h"
 #include "rf_devices.h"
 #include "rf_receiver.h"
@@ -307,6 +308,7 @@ void setup() {
   Gw::previewBegin(suplaServer.getServerPtr());
   Gw::rangePageBegin(suplaServer.getServerPtr());
   Gw::rawPageBegin(suplaServer.getServerPtr());
+  Gw::scanPageBegin(suplaServer.getServerPtr());
   Gw::meterKeysPageBegin(suplaServer.getServerPtr());
   // GET /rf: sama sekcja urządzeń radiowych dla auto-odświeżania strony
   suplaServer.getServerPtr()->on("/rf", HTTP_GET, []() {

@@ -104,6 +104,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#00d151;padding:
 <div class="b"><h3>868 MHz</h3><div id="g1"></div></div>
 <div class="b"><h3>Bluetooth</h3><small>Bez telefonów i innych urządzeń, które zmieniają adres.</small><div id="g2"></div></div>
 <div class="b"><a href="/nierozpoznane/868-ble.txt">Pobierz 868 i Bluetooth jako tekst</a><small>W plikach mogą być numery liczników i urządzeń sąsiadów. Przejrzyj je, zanim komuś wyślesz.</small>
+<a href="/skaner">Skaner innych częstotliwości</a>
 <button id="o">Odśwież</button><button id="c" class="r">Wyczyść zapisane dane</button></div><nav><a href="/">Wróć do panelu</a></nav><script>
 function E(i){return document.getElementById(i);}
 function el(t,x,c){var e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e;}

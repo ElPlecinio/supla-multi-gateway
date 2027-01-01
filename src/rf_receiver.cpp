@@ -130,17 +130,33 @@ constexpr uint8_t kStateRx = 13;
 uint8_t goodRegs[kRegs];  // zapamiętane po udanym starcie
 volatile uint32_t signals = 0;  // wszystkie sygnały, także nierozpoznane
 
-// Te zmienia sam układ przy strojeniu albo nadawanie
-constexpr bool isStableReg(int reg) { return reg < 0x22 || reg > 0x26; }
-static_assert(isStableReg(0x0D) && !isStableReg(0x22) && !isStableReg(0x26) &&
-              isStableReg(0x2E));
+// Bez 0x22 (nadawanie), 0x23-0x26 (strojenie) i 0x27-0x2B (kalibracja
+// i testy): te zmieniają się same, a na odbiór nie mają wpływu
+constexpr bool isStableReg(int reg) { return reg < 0x22 || reg > 0x2B; }
+static_assert(isStableReg(0x0D) && isStableReg(0x21) && !isStableReg(0x22) &&
+              !isStableReg(0x2B) && isStableReg(0x2C));
 
-int changedRegs() {
-  int n = 0;
+struct RegCheck {
+  int count;  // ile rejestrów ma inną wartość niż po starcie
+  int reg;    // pierwszy z nich
+  uint8_t value;
+};
+
+RegCheck checkRegs() {
+  RegCheck c = {};
   for (int i = 0; i < kRegs; i++) {
-    if (isStableReg(i) && radio.SPIreadRegister(i) != goodRegs[i]) n++;
+    if (!isStableReg(i)) continue;
+    uint8_t v = radio.SPIreadRegister(i);
+    // Pojedynczy błąd odczytu to nie awaria
+    if (v != goodRegs[i]) v = radio.SPIreadRegister(i);
+    if (v == goodRegs[i]) continue;
+    if (!c.count) {
+      c.reg = i;
+      c.value = v;
+    }
+    c.count++;
   }
-  return n;
+  return c;
 }
 
 void restartRx() {
@@ -253,8 +269,8 @@ void RfReceiver::checkChip(uint32_t now) {
   if (!rtl_433_ESP::spiTake(50)) return;
   const int version = radio.getChipVersion();
   const bool answers = version > 0 && version != 0xFF;
-  int changed = answers ? changedRegs() : 0;
-  if (changed) changed = changedRegs();  // pojedynczy błąd odczytu to nie awaria
+  const RegCheck lost = answers ? checkRegs() : RegCheck{};
+  const int changed = lost.count;
   int state = radio.SPIreadRegister(RADIOLIB_CC1101_REG_MARCSTATE) & 0x1F;
   if (answers && changed) {
     radio.SPIsendCommand(RADIOLIB_CC1101_CMD_IDLE);
@@ -272,7 +288,7 @@ void RfReceiver::checkChip(uint32_t now) {
       restartRx();
     }
   }
-  const int left = answers && changed ? changedRegs() : 0;
+  const int left = changed ? checkRegs().count : 0;
   rtl_433_ESP::spiGive();
 
   if (answers == silent) {
@@ -288,8 +304,10 @@ void RfReceiver::checkChip(uint32_t now) {
   if (fixes > 5 && fixes % 50) return;  // nie zapełniać dziennika
   if (changed) {
     logEvent(LogLevel::Important,
-             "Radio 433 MHz zgubiło ustawienia (%d z %d), %s, raz nr %lu",
-             changed, kRegs, left ? "nie udało się przywrócić" : "przywrócone",
+             "Radio 433 MHz zgubiło ustawienia: %d, rejestr 0x%02X ma %02X "
+             "zamiast %02X, %s, raz nr %lu",
+             changed, lost.reg, lost.value, goodRegs[lost.reg],
+             left ? "nie udało się przywrócić" : "przywrócone",
              static_cast<unsigned long>(fixes));
   } else {
     logEvent(LogLevel::Important,

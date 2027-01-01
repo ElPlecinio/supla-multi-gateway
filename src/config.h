@@ -7,7 +7,7 @@
 #define GW_PROTO 25
 #define GW_STR2(x) #x
 #define GW_STR(x) GW_STR2(x)
-#define GW_SW_VERSION "0.7.17-dev8-s3-p" GW_STR(GW_PROTO)
+#define GW_SW_VERSION "0.7.17-dev9-s3-p" GW_STR(GW_PROTO)
 static_assert(sizeof(GW_SW_VERSION) <= 21, "Supla przyjmuje 20 znaków");
 #define GW_HOSTNAME_PREFIX "SUPLA-RF-GW"
 

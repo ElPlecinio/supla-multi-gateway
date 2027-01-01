@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev9",
+      "plik": "bramka-s3-0.7.17-dev9.bin",
+      "rozmiar": 2628912,
+      "sha256": "b947433f3c7f019db8ee372f29947d869ac19f977fcc6a5b76767955c203613f",
+      "opis": "Kontrola modułu 433 pomija rejestry, które układ zmienia sam, a przy prawdziwej zmianie podaje, który to rejestr. Zawiera zmiany z dev1-dev8."
+    },
+    {
       "wersja": "0.7.17-dev8",
       "plik": "bramka-s3-0.7.17-dev8.bin",
       "rozmiar": 2628816,
@@ -62,13 +69,6 @@
       "rozmiar": 2608624,
       "sha256": "e1ec9d940a888c002fa336274356b21a371f9e2e40548ba9b5ddea4e7c091625",
       "opis": "Próbna wersja do sprawdzenia wyboru z listy. Działa tak samo jak 0.7.16-dev1."
-    },
-    {
-      "wersja": "0.7.16-dev1",
-      "plik": "bramka-s3-0.7.16-dev1.bin",
-      "rozmiar": 2608624,
-      "sha256": "a2277e6d0ebd0351d1e14b1e57561d838201c80b9250eb7b373764700e652707",
-      "opis": "Pierwsza wersja testowa: wybór wersji głównej i testowych (dev) na stronie aktualizacji."
     }
   ]
 }

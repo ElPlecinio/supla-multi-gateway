@@ -186,6 +186,19 @@ Bramka codziennie po 3 w nocy sprawdza, czy jest nowa wersja. W panelu otwórz
 automatyczne. Ustawienia i urządzenia zostają, a gdy nowy program nie ruszy, bramka
 wraca do poprzedniego.
 
+### Wersje główne i testowe (dev)
+
+| | główna | testowa |
+|---|---|---|
+| numer | `0.7.16` | `0.7.16-dev1` |
+| gałąź | [`main`](https://github.com/ElPlecinio/supla-multi-gateway/tree/main) | [`dev`](https://github.com/ElPlecinio/supla-multi-gateway/tree/dev) |
+| dla kogo | dla wszystkich | do prób, może mieć błędy |
+
+Od wersji 0.7.16 na stronie aktualizacji jest pole „Pokaż wersje testowe (dev)”.
+Po włączeniu możesz wybrać dowolną z 10 ostatnich wersji testowych, także starszą, albo
+wrócić do najnowszej głównej. Przed instalacją starszej wersji zapisz kopię ustawień.
+Automatycznie instalują się tylko wersje główne.
+
 Plik do ręcznego wgrania na tej samej stronie znajdziesz w folderze [`wydania`](wydania).
 Wybierz ten bez dopisku „pierwsza-instalacja”.
 

@@ -11,6 +11,9 @@ int seenLimit();
 bool previewOpen();
 // Czy nocne sprawdzenie ma od razu instalować nową wersję
 bool autoUpdate();
+// Czy strona aktualizacji pokazuje też wersje testowe (dev)
+bool devVersions();
+void setDevVersions(bool on);
 
 // Biblioteka Supla przyjmuje w nazwie bramki tylko ASCII
 constexpr bool isPlainName(const char *s) {

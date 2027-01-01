@@ -29,9 +29,10 @@ namespace Gw {
 namespace {
 
 constexpr const char *kBase =
-    "https://raw.githubusercontent.com/ElPlecinio/supla-multi-gateway/main/"
-    "wydania/";
-constexpr const char *kFeed = "s3.json";
+    "https://raw.githubusercontent.com/ElPlecinio/supla-multi-gateway/";
+constexpr const char *kFeed = "s3.json";      // gałąź main: najnowsza wersja
+constexpr const char *kDevFeed = "dev.json";  // gałąź dev: lista wersji
+constexpr int kDevMax = 10;
 constexpr const char *kTriedKey = "gw_upd_try";
 constexpr size_t kMaxFile = 6 * 1024 * 1024;
 constexpr uint32_t kMinRam = 18000;  // tyle RAM trzeba na drugie połączenie
@@ -43,10 +44,23 @@ struct Release {
   char notes[240];
   size_t size;
   uint8_t sha[32];
+  bool dev;
 };
 
-// Pisze tylko zadanie w tle, zanim zmieni stan; reszta wtedy czyta
-Release offer = {};
+struct Releases {
+  Release stable;
+  Release dev[kDevMax];
+  int devCount;
+};
+
+// Zadanie w tle pisze tylko do fresh; loop() zamienia je potem z shown.
+// Obie listy są w PSRAM.
+Releases *shown = nullptr;
+Releases *fresh = nullptr;
+volatile bool freshDone = false;  // zadanie skończyło sprawdzanie
+volatile bool freshOk = false;
+volatile bool readDev = false;  // ustawienie z chwili startu zadania
+Release offer = {};  // wybrana do instalacji
 char lastError[96] = "";
 volatile NetUpdate state = NetUpdate::Idle;
 volatile int percent = 0;
@@ -64,7 +78,8 @@ void fail(const char *text) {
 }
 
 // Pobiera plik do buf; zwraca długość, 0 = błąd (opis w lastError)
-size_t download(const char *name, uint8_t *buf, size_t max, bool progress) {
+size_t download(const char *name, bool dev, uint8_t *buf, size_t max,
+                bool progress) {
   NetworkClientSecure client;
   client.useBuiltinCACertBundle();
   client.setHandshakeTimeout(20);
@@ -74,7 +89,8 @@ size_t download(const char *name, uint8_t *buf, size_t max, bool progress) {
   http.setReuse(false);
   http.setUserAgent("supla-multi-gateway");
   char url[200];
-  snprintf(url, sizeof(url), "%s%s", kBase, name);
+  snprintf(url, sizeof(url), "%s%s/wydania/%s", kBase, dev ? "dev" : "main",
+           name);
   if (!http.begin(client, url)) {
     fail("Nie udało się rozpocząć połączenia.");
     return 0;
@@ -125,45 +141,58 @@ size_t download(const char *name, uint8_t *buf, size_t max, bool progress) {
   return got;
 }
 
-bool readFeed() {
-  constexpr size_t kMax = 2048;
+bool parseRelease(JsonVariantConst doc, bool dev, Release *out) {
+  Release r = {};
+  strlcpy(r.version, doc["wersja"] | "", sizeof(r.version));
+  strlcpy(r.file, doc["plik"] | "", sizeof(r.file));
+  strlcpy(r.notes, doc["opis"] | "", sizeof(r.notes));
+  r.size = doc["rozmiar"] | 0;
+  r.dev = dev;
+  if (versionNumber(r.version) < 0 || isDevVersion(r.version) != dev ||
+      !isFileName(r.file) || r.size <= 100000 || r.size > kMaxFile ||
+      !parseSha(doc["sha256"] | "", r.sha)) {
+    return false;
+  }
+  *out = r;
+  return true;
+}
+
+// Opis najnowszej wersji głównej albo lista wersji dev, do fresh
+bool readFeed(bool dev) {
+  constexpr size_t kMax = 12 * 1024;
   uint8_t *buf = static_cast<uint8_t *>(
-      heap_caps_calloc(1, kMax + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+      heap_caps_malloc(kMax, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (!buf) {
     fail("Za mało pamięci.");
     return false;
   }
   bool ok = false;
-  size_t n = download(kFeed, buf, kMax, false);
+  size_t n = download(dev ? kDevFeed : kFeed, dev, buf, kMax, false);
   if (n) {
     JsonDocument doc;
-    Release r = {};
-    if (!deserializeJson(doc, buf, n)) {
-      strlcpy(r.version, doc["wersja"] | "", sizeof(r.version));
-      strlcpy(r.file, doc["plik"] | "", sizeof(r.file));
-      strlcpy(r.notes, doc["opis"] | "", sizeof(r.notes));
-      r.size = doc["rozmiar"] | 0;
-      ok = versionNumber(r.version) >= 0 && isFileName(r.file) &&
-           r.size > 100000 && r.size <= kMaxFile &&
-           parseSha(doc["sha256"] | "", r.sha);
-    }
-    if (!ok) {
-      fail("Opis wydania jest niepoprawny.");
-    } else {
-      if (!isNewer(r.version, GW_SW_VERSION)) r.version[0] = '\0';
-      offer = r;
-      checked = true;
-      SUPLA_LOG_INFO("Update: newer version: %s",
-                     r.version[0] ? r.version : "none");
-      if (r.version[0]) {
-        logEvent(LogLevel::Normal, "Jest nowa wersja programu: %s", r.version);
-      } else {
-        logEvent(LogLevel::Detail, "Sprawdzono aktualizacje, brak nowszej");
+    bool json = !deserializeJson(doc, buf, n);
+    if (json && !dev) {
+      ok = parseRelease(doc.as<JsonVariantConst>(), false, &fresh->stable);
+    } else if (json) {
+      for (JsonVariantConst v : doc["wersje"].as<JsonArrayConst>()) {
+        if (fresh->devCount >= kDevMax) break;
+        if (parseRelease(v, true, &fresh->dev[fresh->devCount])) {
+          fresh->devCount++;
+        }
       }
+      ok = fresh->devCount > 0;
     }
+    if (!ok) fail("Opis wydania jest niepoprawny.");
   }
   heap_caps_free(buf);
   return ok;
+}
+
+// Brak listy dev nie przeszkadza w aktualizacji do wersji głównej
+bool readFeeds() {
+  if (!readFeed(false)) return false;
+  if (readDev) readFeed(true);
+  return true;
 }
 
 bool fetchImage() {
@@ -174,7 +203,7 @@ bool fetchImage() {
     return false;
   }
   uint8_t sha[32];
-  size_t n = download(offer.file, buf, offer.size, true);
+  size_t n = download(offer.file, offer.dev, buf, offer.size, true);
   bool ok = n == offer.size;
   if (n && !ok) fail("Plik ma inną długość niż w opisie.");
   if (ok) {
@@ -196,11 +225,52 @@ bool fetchImage() {
 
 // Stos w PSRAM: to zadanie nie może nic zapisywać w pamięci flash
 void task(void *) {
-  bool ok = state == NetUpdate::Checking ? readFeed() : fetchImage();
-  if (ok) lastError[0] = '\0';
-  state = ok && state == NetUpdate::Downloading ? NetUpdate::Ready
-                                                : NetUpdate::Idle;
+  lastError[0] = '\0';
+  bool ok = state == NetUpdate::Checking ? readFeeds() : fetchImage();
+  if (state == NetUpdate::Checking) {
+    freshOk = ok;
+    freshDone = true;  // stan zmieni finishCheck() w loop()
+  } else {
+    state = ok ? NetUpdate::Ready : NetUpdate::Idle;
+  }
   vTaskDeleteWithCaps(nullptr);
+}
+
+Releases *allocReleases() {
+  return static_cast<Releases *>(heap_caps_calloc(
+      1, sizeof(Releases), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+}
+
+// Najnowsza wersja nowsza od działającej; testowe tylko po włączeniu
+const Release *newest() {
+  if (!shown) return nullptr;
+  const Release *best = nullptr;
+  if (isNewer(shown->stable.version, GW_SW_VERSION)) best = &shown->stable;
+  if (!devVersions()) return best;
+  for (int i = 0; i < shown->devCount; i++) {
+    const Release &r = shown->dev[i];
+    if (isNewer(r.version, best ? best->version : GW_SW_VERSION)) best = &r;
+  }
+  return best;
+}
+
+// W loop(), żeby lista nie zmieniła się w trakcie wysyłania strony
+void finishCheck() {
+  freshDone = false;
+  if (freshOk) {
+    Releases *old = shown;
+    shown = fresh;
+    fresh = old;
+    checked = true;
+    const Release *r = newest();
+    SUPLA_LOG_INFO("Update: newer version: %s", r ? r->version : "none");
+    if (r) {
+      logEvent(LogLevel::Normal, "Jest nowa wersja programu: %s", r->version);
+    } else {
+      logEvent(LogLevel::Detail, "Sprawdzono aktualizacje, brak nowszej");
+    }
+  }
+  state = NetUpdate::Idle;
 }
 
 bool startTask(NetUpdate what) {
@@ -212,6 +282,17 @@ bool startTask(NetUpdate what) {
       kMinRam) {
     fail("Za mało wolnej pamięci RAM, spróbuj później.");
     return false;
+  }
+  if (what == NetUpdate::Checking) {
+    if (!shown) shown = allocReleases();
+    if (!fresh) fresh = allocReleases();
+    if (!shown || !fresh) {
+      fail("Za mało pamięci.");
+      return false;
+    }
+    memset(fresh, 0, sizeof(*fresh));
+    freshDone = false;
+    readDev = devVersions();
   }
   percent = 0;
   state = what;
@@ -289,19 +370,42 @@ bool alreadyTried() {
   char v[32] = "";
   auto cfg = Supla::Storage::ConfigInstance();
   return cfg && cfg->getString(kTriedKey, v, sizeof(v)) &&
-         strcmp(v, offer.version) == 0;
+         strcmp(v, shown->stable.version) == 0;
 }
 
 }  // namespace
 
 NetUpdate netUpdateState() { return state; }
 int netUpdatePercent() { return percent; }
-const char *netUpdateVersion() { return offer.version; }
-const char *netUpdateNotes() { return offer.notes; }
+const char *netUpdateVersion() {
+  const Release *r = newest();
+  return r ? r->version : "";
+}
+const char *netUpdateTarget() { return offer.version; }
 const char *netUpdateError() { return lastError; }
 bool netUpdateChecked() { return checked; }
 void netUpdateCheck() { wantCheck = true; }
-void netUpdateInstall() { wantInstall = true; }
+
+bool netUpdateRelease(int index, NetRelease *out) {
+  if (!shown || !checked || index < 0) return false;
+  if (index > 0 && (!devVersions() || index > shown->devCount)) return false;
+  const Release &r = index ? shown->dev[index - 1] : shown->stable;
+  *out = {r.version, r.notes, r.dev, isNewer(r.version, GW_SW_VERSION),
+          isSame(r.version, GW_SW_VERSION)};
+  return true;
+}
+
+bool netUpdateInstall(const char *version) {
+  NetRelease r;
+  if (state != NetUpdate::Idle) return false;
+  for (int i = 0; netUpdateRelease(i, &r); i++) {
+    if (r.running || strcmp(r.version, version) != 0) continue;
+    offer = i ? shown->dev[i - 1] : shown->stable;
+    wantInstall = true;
+    return true;
+  }
+  return false;
+}
 
 void netUpdateLoop() {
   static uint32_t tick = 0;
@@ -309,6 +413,7 @@ void netUpdateLoop() {
     writeTick();
     return;
   }
+  if (state == NetUpdate::Checking && freshDone) finishCheck();
   if (state != NetUpdate::Idle || millis() - tick < 1000) return;
   tick = millis();
   if (wantInstall) {
@@ -324,8 +429,10 @@ void netUpdateLoop() {
   }
   if (automatic) {  // nocne sprawdzenie właśnie się skończyło
     automatic = false;
-    if (offer.version[0] && !lastError[0] && autoUpdate() && !alreadyTried()) {
-      wantInstall = true;
+    // Sama instaluje się tylko wersja główna, testową wybiera człowiek
+    if (freshOk && autoUpdate() &&
+        isNewer(shown->stable.version, GW_SW_VERSION) && !alreadyTried()) {
+      netUpdateInstall(shown->stable.version);
       return;
     }
   }

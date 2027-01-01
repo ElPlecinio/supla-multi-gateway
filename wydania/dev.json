@@ -1,0 +1,11 @@
+{
+  "wersje": [
+    {
+      "wersja": "0.7.16-dev1",
+      "plik": "bramka-s3-0.7.16-dev1.bin",
+      "rozmiar": 2608624,
+      "sha256": "a2277e6d0ebd0351d1e14b1e57561d838201c80b9250eb7b373764700e652707",
+      "opis": "Pierwsza wersja testowa: wybór wersji głównej i testowych (dev) na stronie aktualizacji."
+    }
+  ]
+}

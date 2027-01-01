@@ -6,9 +6,35 @@
 
 namespace Gw {
 
-// "0.7.12-s3-p25" -> 0*1000000 + 7*1000 + 12; -1 = to nie jest wersja
-constexpr long versionNumber(const char *s) {
-  long v = 0;
+constexpr int kNotDev = 999;  // wersja główna jest nowsza niż jej wersje dev
+
+// Numer po "-dev"; kNotDev = wersja główna, -1 = błędny zapis
+constexpr int devNumber(const char *s) {
+  while (*s && *s != '-') s++;
+  const char *tag = "-dev";
+  for (; *tag; tag++, s++) {
+    if (*s != *tag) return kNotDev;
+  }
+  int n = 0;
+  int digits = 0;
+  while (*s >= '0' && *s <= '9' && digits < 4) {
+    n = n * 10 + (*s++ - '0');
+    digits++;
+  }
+  return digits && n > 0 && n < kNotDev && (*s == '\0' || *s == '-') ? n : -1;
+}
+
+constexpr bool isDevVersion(const char *s) {
+  int n = devNumber(s);
+  return n > 0 && n != kNotDev;
+}
+
+// Liczba do porównań: "0.7.16-dev2-s3-p25" -> 0 007 016 002,
+// "0.7.16" -> 0 007 016 999; -1 = to nie jest wersja
+constexpr long long versionNumber(const char *s) {
+  int dev = devNumber(s);
+  if (dev < 0) return -1;
+  long long v = 0;
   for (int part = 0; part < 3; part++) {
     int digits = 0;
     long n = 0;
@@ -20,13 +46,37 @@ constexpr long versionNumber(const char *s) {
     v = v * 1000 + n;
     if (part < 2 && *s++ != '.') return -1;
   }
-  return *s == '\0' || *s == '-' ? v : -1;
+  return *s == '\0' || *s == '-' ? v * 1000 + dev : -1;
 }
 
 constexpr bool isNewer(const char *offered, const char *running) {
-  long a = versionNumber(offered);
+  long long a = versionNumber(offered);
   return a >= 0 && a > versionNumber(running);
 }
+
+constexpr bool isSame(const char *a, const char *b) {
+  return versionNumber(a) >= 0 && versionNumber(a) == versionNumber(b);
+}
+
+static_assert(isNewer("0.7.16-dev1", "0.7.15-s3-p25") &&
+              isNewer("0.7.16-dev2", "0.7.16-dev1-s3-p25") &&
+              isNewer("0.7.16-dev10", "0.7.16-dev9-s3-p25") &&
+              isNewer("0.7.16", "0.7.16-dev998-s3-p25") &&
+              isNewer("0.7.17-dev1", "0.7.16-s3-p25") &&
+              isNewer("1.0.0-dev1", "0.999.999"));
+static_assert(!isNewer("0.7.16-dev1", "0.7.16-s3-p25") &&
+              !isNewer("0.7.16", "0.7.16-s3-p25") &&
+              !isNewer("0.7.15", "0.7.16-dev1-s3-p25"));
+static_assert(isSame("0.7.16-dev2", "0.7.16-dev2-s3-p25") &&
+              isSame("0.7.16", "0.7.16-s3-p25") &&
+              !isSame("0.7.16", "0.7.16-dev2-s3-p25"));
+static_assert(versionNumber("0.7.16-dev") < 0 &&
+              versionNumber("0.7.16-dev0") < 0 &&
+              versionNumber("0.7.16-dev999") < 0 &&
+              versionNumber("0.7.16-dev1x") < 0 && versionNumber("0.7") < 0 &&
+              versionNumber("") < 0);
+static_assert(isDevVersion("0.7.16-dev1-s3-p25") &&
+              !isDevVersion("0.7.16-s3-p25") && !isDevVersion("0.7.16"));
 
 // Sama nazwa pliku, bez ścieżek i adresów
 constexpr bool isFileName(const char *s) {

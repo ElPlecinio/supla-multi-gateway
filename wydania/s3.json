@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.15",
-  "plik": "bramka-s3-0.7.15.bin",
-  "rozmiar": 2605056,
-  "sha256": "b0d05852de28e7c033cc8fa4fcb160034d40a5150af366bb63583ea9847b0e60",
-  "opis": "Nowa strona: nierozpoznane urządzenia z surowymi danymi do porównania i pobrania."
+  "wersja": "0.7.16",
+  "plik": "bramka-s3-0.7.16.bin",
+  "rozmiar": 2608624,
+  "sha256": "ab1221363848382ae3b02814cf245fa14755579a9b81f96f319fa1cc189331b2",
+  "opis": "Wybór wersji na stronie aktualizacji: najnowsza główna albo dowolna testowa (dev)."
 }

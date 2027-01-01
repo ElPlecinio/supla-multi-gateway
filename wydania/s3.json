@@ -1,7 +1,7 @@
 {
-  "wersja": "0.7.13",
-  "plik": "bramka-s3-0.7.13.bin",
-  "rozmiar": 2587584,
-  "sha256": "e2294d7fb7e82320c4e172ab8ac9062b7e886a1830391925ff3866d0b775d0ec",
-  "opis": "Błędy w dzienniku zostają po restarcie, przycisk Wyczyść i dziennik bez hasła, jeśli podgląd jest otwarty."
+  "wersja": "0.7.15",
+  "plik": "bramka-s3-0.7.15.bin",
+  "rozmiar": 2605056,
+  "sha256": "b0d05852de28e7c033cc8fa4fcb160034d40a5150af366bb63583ea9847b0e60",
+  "opis": "Nowa strona: nierozpoznane urządzenia z surowymi danymi do porównania i pobrania."
 }

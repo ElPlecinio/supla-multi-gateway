@@ -12,6 +12,8 @@
 #include <supla/log_wrapper.h>
 
 #include "decoder.h"
+#include "raw_log.h"
+#include "raw_store.h"
 #include "rf_receiver.h"
 
 namespace Gw {
@@ -22,6 +24,7 @@ namespace {
 
 constexpr int kQueueLen = 16;
 constexpr int kDataMax = 31;            // dane w zwykłym rozgłoszeniu BLE
+constexpr int kPayloadMax = 62;         // całe rozgłoszenie z odpowiedzią
 constexpr uint32_t kReadingMs = 10000;  // te same dane najwyżej co 10 s
 constexpr uint32_t kNewPressMs = 1500;  // po takiej ciszy to nowe kliknięcie
 constexpr int kSeenMax = 64;
@@ -36,6 +39,8 @@ struct Advert {
   char uuid[40];
   uint8_t svc[kDataMax];
   uint8_t mfg[kDataMax];
+  uint8_t rawLen;
+  uint8_t raw[kPayloadMax];
 };
 
 struct Seen {
@@ -240,6 +245,9 @@ class BleCallbacks : public NimBLEScanCallbacks {
       a.mfgLen = min<size_t>(m.size(), kDataMax);
       memcpy(a.mfg, m.data(), a.mfgLen);
     }
+    const std::vector<uint8_t> &all = d->getPayload();
+    a.rawLen = min<size_t>(all.size(), kPayloadMax);
+    memcpy(a.raw, all.data(), a.rawLen);
     int n = d->getServiceDataCount();
     int i = 0;
     do {
@@ -338,12 +346,36 @@ void BleReceiver::task() {
       o["servicedatauuid"] = a.uuid;
       o["servicedata"] = svc;
     }
-    if (decoder.decodeBLEJson(o) <= 0) continue;
+    // Nieznane albo bez odczytów: surowe dane na stronę /nierozpoznane.
+    // Telefony zmieniają adres, więc tylko zapchałyby miejsce.
+    // Lokalizator Google też je zmienia, ale nazwa zostaje ta sama.
+    auto noteRaw = [&](const char *why) {
+      if (a.name[0] && rawIsFindHub(a.raw, a.rawLen)) {
+        char now[32];
+        snprintf(now, sizeof(now), "adres %s", mac);
+        rawNoteBle(a.name, "Lokalizator Google (Find Hub)", now, a.raw,
+                   a.rawLen, a.rssi);
+        return;
+      }
+      if (a.changingMac || dev->pushMs) return;
+      rawNoteBle(mac, a.name, why, a.raw, a.rawLen, a.rssi);
+    };
+    if (decoder.decodeBLEJson(o) <= 0) {
+      noteRaw("");
+      continue;
+    }
     dev->known = true;
 
     JsonDocument out;
     JsonObject m = out.to<JsonObject>();
-    if (!translate(o, m, a.changingMac)) continue;
+    if (!translate(o, m, a.changingMac)) {
+      char why[40];
+      snprintf(why, sizeof(why), "%s %s%s", o["brand"] | "", o["model"] | "",
+               o["encr"].isNull() || o["cipher"].isNull() ? "" : " (szyfr)");
+      noteRaw(why);
+      continue;
+    }
+    if (!dev->pushMs) rawForgetBle(mac);
     char id[13];
     snprintf(id, sizeof(id), "%012llX", static_cast<unsigned long long>(a.mac));
     m["model"] = "BLE";

@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include "meter_keys.h"
+#include "raw_log.h"
 #include "rf_receiver.h"
 
 #ifdef WMBUS_CS
@@ -272,6 +273,7 @@ void WmbusReceiver::handleFrame(const uint8_t *f, int len, int rssi,
                 (f[10] == 0xA0 || f[10] == 0xA1);
   if (!apator) {
     others++;
+    rawNote868(f, len + 1, rssi);
     return;
   }
   static_assert(kMeterFrame == 0x1C + 1);

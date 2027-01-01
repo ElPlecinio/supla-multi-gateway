@@ -66,7 +66,7 @@ Opcjonalnie: pamięć FRAM MB85RC256V (SDA GPIO8, SCL GPIO9) i zewnętrzna dioda
 Potrzebujesz komputera z Chrome albo Edge i kabla USB, który przesyła dane.
 
 1. Pobierz plik
-   [bramka-s3-0.7.13-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.13-pierwsza-instalacja.bin).
+   [bramka-s3-0.7.15-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.15-pierwsza-instalacja.bin).
 2. Podłącz płytkę do komputera. Jeśli ma dwa gniazda USB, użyj opisanego UART lub COM.
 3. Otwórz <https://espressif.github.io/esptool-js/>, kliknij **Connect** i wybierz port płytki.
 4. Wskaż pobrany plik, a w polu **Flash Address** wpisz `0x0`.
@@ -137,6 +137,21 @@ Strona `/zasieg` pokazuje na żywo zasięg wybranego urządzenia. Zmierz, zapisz
 przestaw antenę i porównaj. Po włączeniu dźwięku wyższy ton oznacza lepszy zasięg.
 
 <img src="docs/panel-antena.png" alt="Pomocnik ustawiania anteny" width="500">
+
+### Nierozpoznane urządzenia
+
+Strona `/nierozpoznane` (przycisk na dole panelu) pokazuje urządzenia, których bramka
+nie umie odczytać. Dla każdego pamięta 10 ostatnich różnych odbiorów i zaznacza różnice
+między nimi, co pomaga rozkodować dane.
+
+- 433 MHz: impulsy, grupowane według ich układu; plik dla rtl_433 (wczytanie w rtl_433
+  jeszcze niesprawdzone)
+- 868 MHz: całe ramki innych liczników wM-Bus T1
+- Bluetooth: całe rozgłoszenia, bez urządzeń zmieniających adres; lokalizatory Google
+  są łączone po nazwie
+
+Dane zajmują stałe 612 KB pamięci PSRAM i znikają po restarcie. Mogą zawierać numery
+urządzeń sąsiadów, więc przejrzyj plik, zanim go komuś wyślesz.
 
 ### Pozostałe funkcje
 

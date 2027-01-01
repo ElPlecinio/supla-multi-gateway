@@ -36,6 +36,7 @@
 #include "preview.h"
 #include "meter_keys.h"
 #include "range_page.h"
+#include "raw_log.h"
 #include "radio_group.h"
 #include "rf_devices.h"
 #include "rf_receiver.h"
@@ -124,6 +125,10 @@ class RfStatusHtml : public Supla::HtmlElement {
              static_cast<unsigned long>(Gw::bleReceiver.readingCount()),
              static_cast<unsigned long>(Gw::bleReceiver.droppedCount()));
     radio(sender, "Bluetooth", Gw::bleReceiver.isRunning(), buf);
+    snprintf(buf, sizeof(buf),
+             "%d<small>surowe dane do porównania, przycisk na dole</small>",
+             Gw::rawDeviceCount());
+    row(sender, "Nierozpoznane", buf);
     int wifiRssi = WiFi.RSSI();
     uint8_t pct = Gw::rssiToPercent(wifiRssi);
     snprintf(buf, sizeof(buf),
@@ -178,6 +183,7 @@ class RfStatusHtml : public Supla::HtmlElement {
     sender->send(
         "</table><a href=\"/update\">Aktualizacja i kopia ustawień</a>"
         "<a href=\"/dziennik\">Dziennik zdarzeń</a> "
+        "<a href=\"/nierozpoznane\">Nierozpoznane urządzenia</a> "
         "<a href=\"/zasieg\">Pomocnik ustawiania anteny</a></div>");
   }
 
@@ -300,6 +306,7 @@ void setup() {
   Gw::logPageBegin(suplaServer.getServerPtr());
   Gw::previewBegin(suplaServer.getServerPtr());
   Gw::rangePageBegin(suplaServer.getServerPtr());
+  Gw::rawPageBegin(suplaServer.getServerPtr());
   Gw::meterKeysPageBegin(suplaServer.getServerPtr());
   // GET /rf: sama sekcja urządzeń radiowych dla auto-odświeżania strony
   suplaServer.getServerPtr()->on("/rf", HTTP_GET, []() {
@@ -334,6 +341,7 @@ void setup() {
 #ifdef GW_DIAG
   logHeap("przed radiem");
 #endif
+  Gw::rawLogBegin();
   Gw::rfReceiver.begin();
   Gw::wmbusReceiver.begin();
   Gw::bleReceiver.begin();

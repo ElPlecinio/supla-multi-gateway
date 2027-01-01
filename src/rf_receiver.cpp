@@ -7,6 +7,7 @@
 #include <rtl_433_ESP.h>
 #include <supla/log_wrapper.h>
 
+#include "raw_log.h"
 #include "tx433.h"
 
 #ifndef RF_MODULE_FREQUENCY
@@ -30,6 +31,11 @@ rtl_433_ESP rf;
 char rfMessageBuffer[kJsonMax];
 QueueHandle_t rawQueue = nullptr;
 
+// Ostatni rozpoznany sygnał. Obie funkcje zwrotne działają w zadaniu dekodera:
+// najpierw wynik dekodowania, potem surowe impulsy tego samego sygnału.
+constexpr uint32_t kAfterKnownMs = 1000;
+uint32_t knownMs = 0;
+
 void onRtl433Message(char *message) {
   // Fałszywe "Audiovox" z pilotów 24-bitowych: przy trzymaniu przycisku
   // biblioteka zgłasza je po kilka razy i zapychała kolejkę, przez co ramka
@@ -37,6 +43,7 @@ void onRtl433Message(char *message) {
   if (message && strstr(message, "\"Audiovox-PROOE3B\"")) {
     return;
   }
+  if (message && strstr(message, "\"model\"")) knownMs = millis() | 1;
   rfReceiver.pushRaw(message);
 }
 
@@ -118,6 +125,7 @@ void onRawPulses(const int *pulse, const int *gap, unsigned int count,
   uint32_t code = 0;
   FixedCode times;
   if (decodeFixedCode(pulse, gap, n, &code, &times)) {
+    knownMs = millis() | 1;
     txLearn(times);
     snprintf(json, sizeof(json),
              "{\"model\":\"Pilot\",\"code\":\"%06lX\",\"rssi\":%d,"
@@ -127,20 +135,9 @@ void onRawPulses(const int *pulse, const int *gap, unsigned int count,
     rfReceiver.pushRaw(json);
     return;
   }
-  // Mocny, nierozpoznany sygnał: próbka impulsów do logu, najwyżej co 1 s
-  static uint32_t lastDumpMs = 0;
-  uint32_t now = millis();
-  if (rssi < -70 || (lastDumpMs != 0 && now - lastDumpMs < 1000)) {
-    return;
-  }
-  lastDumpMs = now;
-  int pos = snprintf(json, sizeof(json),
-                     "{\"rssi\":%d,\"n\":%d,\"raw\":\"", rssi, n);
-  for (int i = 0; i < n && pos < kJsonMax - 32; i++) {
-    pos += snprintf(json + pos, sizeof(json) - pos, "+%d-%d", pulse[i], gap[i]);
-  }
-  snprintf(json + pos, sizeof(json) - pos, "\"}");
-  rfReceiver.pushRaw(json);
+  // Urywki i echa tuż po rozpoznanym nadaniu to nie jest nowe urządzenie
+  if (knownMs && millis() - knownMs < kAfterKnownMs) return;
+  rawNote433(pulse, gap, n, rssi, duration / 1000);
 }
 
 // Dopisuje "/wartość" pola JSON do klucza (liczba albo tekst)

@@ -21,6 +21,7 @@
 #include <esp_heap_caps.h>
 #include "rgb_led.h"
 #include "config.h"
+#include "version_cmp.h"
 
 // Nowy program musi się najpierw sprawdzić (otaLoop). Jeśli zawiesi się
 // wcześniej, płytka po restarcie sama wróci do poprzedniej wersji.
@@ -136,9 +137,11 @@ const char kHead[] =
     "h3{font-weight:300;font-size:23px;margin:0 0 6px}p{margin:6px 0}"
     "p:empty{display:none}hr{border:0;border-top:1px solid #e6e8eb;"
     "margin:14px 0 10px}small{display:block;color:#666;margin:6px 0 0}"
-    "input,button,.back{display:block;width:100%;box-sizing:border-box;"
+    "input,button,select,.back{display:block;width:100%;box-sizing:border-box;"
     "font:inherit;border-radius:10px;padding:11px 12px;margin:8px 0 0}"
-    "input{border:1px solid #ccc;background:#fff;color:#222}"
+    "input,select{border:1px solid #ccc;background:#fff;color:#222}"
+    "label{display:flex;align-items:center;gap:8px;margin:12px 0 0}"
+    "input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}"
     "input[type=file]{padding:6px;color:#666}"
     "input::file-selector-button{font:inherit;border:0;border-radius:7px;"
     "background:#e6e8eb;color:#222;padding:6px 12px;margin-right:10px;"
@@ -192,29 +195,48 @@ const char kUpload[] =
 const char kOnline[] =
     "<div><h3>Nowa wersja z internetu</h3><p id=\"on\">Sprawdzam...</p>"
     "<progress id=\"og\" value=\"0\" max=\"100\" hidden></progress>"
-    "<button id=\"oi\" onclick=\"on2('instaluj')\" hidden>Zainstaluj</button>"
-    "<button id=\"oc\" onclick=\"on2('sprawdz')\">Sprawdź teraz</button>"
-    "<small>Bramka sprawdza sama codziennie po 3 w nocy.</small></div>"
-    "<script>var od=0;function on1(){fetch('/update/online',"
+    "<select id=\"ol\" onchange=\"on3()\" hidden></select>"
+    "<p id=\"ot\"></p>"
+    "<button id=\"oi\" onclick=\"on4()\" hidden>Zainstaluj</button>"
+    "<button id=\"oc\" onclick=\"on2({a:'sprawdz'})\">Sprawdź teraz</button>"
+    "<label><input type=\"checkbox\" id=\"ov\" "
+    "onchange=\"on2({a:'dev',v:ov.checked?1:0})\">"
+    "Pokaż wersje testowe (dev)</label>"
+    "<small>Wersje testowe mogą mieć błędy. Możesz wybrać dowolną z nich albo "
+    "wrócić do najnowszej głównej. Bramka sprawdza sama codziennie po 3 w "
+    "nocy, a automatycznie instaluje tylko wersje główne.</small></div>"
+    "<script>var od=0,oa=[];function on1(){fetch('/update/online',"
     "{cache:'no-store'}).then(function(r){return r.json();})"
-    ".then(function(j){var busy=j.stan>0,t;"
-    "if(j.stan==1)t='Sprawdzam...';else if(j.stan==2)t='(1/2) Pobieram '+j.wersja+"
+    ".then(function(j){var busy=j.stan>0,t,k=ol.value;"
+    "if(j.stan==1)t='Sprawdzam...';else if(j.stan==2)t='(1/2) Pobieram '+j.cel+"
     "': '+j.procent+' %';else if(j.stan==3||j.stan==4)t='(2/2) Aktualizuję: '+"
     "j.procent+' %. Nie odłączaj zasilania.';"
     "else if(j.stan==5){t='Gotowe. Bramka uruchamia się ponownie.';"
     "if(!od){od=1;setTimeout(wait,8000);}}"
-    "else if(j.blad)t=j.blad;else if(j.wersja)t='Dostępna wersja '+j.wersja+"
-    "(j.opis?': '+j.opis:'');else t=j.sprawdzono?'Masz najnowszą wersję.':"
-    "'Jeszcze nie sprawdzano.';on.textContent=t;og.hidden=j.stan<2;"
-    "og.value=j.procent;oi.hidden=busy||!j.wersja;oc.disabled=busy;"
+    "else if(j.wersja)t='Dostępna nowsza wersja: '+j.wersja+'.';"
+    "else t=j.sprawdzono?'Masz najnowszą wersję.':'Jeszcze nie sprawdzano.';"
+    "if(!busy&&j.blad)t=j.blad+(j.wersja?' '+t:'');"
+    "on.textContent=t;og.hidden=j.stan<2;og.value=j.procent;"
+    "ov.checked=j.dev;ov.disabled=oc.disabled=busy;"
+    "oa=busy?[]:j.lista;ol.textContent='';oa.forEach(function(x){"
+    "ol.add(new Option(x.w+(x.d?' (testowa)':' (główna)')+"
+    "(x.n?'':', starsza'),x.w));});"
+    "if(oa.some(function(x){return x.w==k;}))ol.value=k;"
+    "ol.hidden=oa.length<1;oi.hidden=oa.length<1;on3();"
     "if(busy&&!od)setTimeout(on1,1500);}).catch(function(){"
     "if(!od)setTimeout(on1,3000);});}"
-    "function on2(a){if(a=='instaluj'&&!confirm('Zainstalować nową wersję? "
-    "Bramka uruchomi się ponownie.'))return;oc.disabled=true;"
+    "function on3(){var x=oa[ol.selectedIndex];ot.textContent=x?x.o:'';}"
+    "function on4(){var x=oa[ol.selectedIndex];if(x&&confirm('Zainstalować '+"
+    "x.w+'? Bramka uruchomi się ponownie.'+(x.n?'':' To starsza wersja niż "
+    "obecna: nowsze ustawienia mogą się w niej nie wczytać. Najpierw zapisz "
+    "kopię ustawień, przycisk jest niżej na tej stronie.')))"
+    "on2({a:'instaluj',w:x.w});}"
+    "function on2(d){oc.disabled=ov.disabled=oi.disabled=true;"
     "fetch('/update/online',{method:'POST',headers:{'X-GW-OTA':'1'},"
-    "body:new URLSearchParams({a:a})}).then(function(r){"
-    "if(!r.ok)on.textContent='Nie udało się. Odśwież stronę.';"
-    "setTimeout(on1,1500);});}on1();</script>";
+    "body:new URLSearchParams(d)}).then(function(r){"
+    "if(!r.ok)throw 0;setTimeout(function(){oi.disabled=false;on1();},1500);})"
+    ".catch(function(){on.textContent='Nie udało się. Odśwież stronę.';});}"
+    "on1();</script>";
 
 const char kCopy[] =
     "<div><h3>Kopia ustawień</h3><p>W pliku jest lista urządzeń z nazwami i "
@@ -245,7 +267,7 @@ void sendPage() {
   bool hasPwd = loadPassword(pwd);
   memset(pwd, 0, sizeof(pwd));
   String s;
-  s.reserve(12288);
+  s.reserve(16384);
   s += kHead;
   s += F("<div><h3>Aktualizacja programu</h3><p>Teraz działa wersja <b>");
   s += GW_SW_VERSION;
@@ -376,9 +398,22 @@ void sendOnline() {
   doc["stan"] = static_cast<int>(netUpdateState());
   doc["procent"] = netUpdatePercent();
   doc["wersja"] = netUpdateVersion();
-  doc["opis"] = netUpdateNotes();
+  doc["cel"] = netUpdateTarget();
+  doc["dev"] = devVersions();
   doc["blad"] = netUpdateError();
   doc["sprawdzono"] = netUpdateChecked();
+  JsonArray list = doc["lista"].to<JsonArray>();
+  NetRelease r;
+  for (int i = 0; netUpdateRelease(i, &r); i++) {
+    // Starsza główna ma sens tylko jako powrót z wersji testowej
+    bool useful = r.newer || devVersions() || isDevVersion(GW_SW_VERSION);
+    if (r.running || !useful) continue;
+    JsonObject o = list.add<JsonObject>();
+    o["w"] = r.version;
+    o["o"] = r.notes;
+    o["d"] = r.dev;
+    o["n"] = r.newer;
+  }
   String s;
   serializeJson(doc, s);
   srv->sendHeader("Cache-Control", "no-store");
@@ -390,9 +425,14 @@ void handleOnline() {
     srv->send(403, "text/plain; charset=utf-8", "Niedozwolone żądanie.");
     return;
   }
-  if (srv->arg("a") == "instaluj") {
-    netUpdateInstall();
+  String action = srv->arg("a");
+  if (action == "instaluj") {
+    if (!netUpdateInstall(srv->arg("w").c_str())) {
+      srv->send(409, "text/plain; charset=utf-8", "Nie ma tej wersji.");
+      return;
+    }
   } else {
+    if (action == "dev") setDevVersions(srv->arg("v") == "1");
     netUpdateCheck();
   }
   srv->send(200, "text/plain; charset=utf-8", "OK");

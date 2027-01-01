@@ -13,12 +13,22 @@ enum class NetUpdate { Idle, Checking, Downloading, Ready, Writing, Done };
 NetUpdate netUpdateState();
 int netUpdatePercent();           // postęp pobierania albo zapisu
 const char *netUpdateVersion();   // nowsza wersja, "" = brak
-const char *netUpdateNotes();     // co nowego
+const char *netUpdateTarget();    // wersja, która jest właśnie instalowana
 const char *netUpdateError();     // "" = ostatnia próba bez błędu
 bool netUpdateChecked();          // czy było już udane sprawdzenie
 
+// Wersje do wyboru, pierwsza jest najnowsza główna; false = koniec listy
+struct NetRelease {
+  const char *version;
+  const char *notes;
+  bool dev;
+  bool newer;
+  bool running;
+};
+bool netUpdateRelease(int index, NetRelease *out);
+
 void netUpdateCheck();    // prośby z panelu, praca w tle
-void netUpdateInstall();
+bool netUpdateInstall(const char *version);  // false = nie ma jej na liście
 void netUpdateLoop();     // w loop()
 
 }  // namespace Gw

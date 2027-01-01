@@ -15,6 +15,7 @@ namespace Gw {
 namespace {
 
 constexpr const char *kAutoKey = "gw_autoupd";
+constexpr const char *kDevKey = "gw_dev";
 constexpr const char *kPreviewKey = "gw_preview";
 constexpr const char *kSeenKey = "gw_seen_n";
 constexpr int kNameMax = 60;
@@ -53,7 +54,7 @@ class SettingsHtml : public Supla::HtmlElement {
     sender->labeledField("gwauto", "Aktualizacje programu", [&]() {
       sender->selectTag("gwauto", "gwauto").body([&]() {
         sender->selectOption(0, "ręcznie, z panelu", !automatic);
-        sender->selectOption(1, "automatycznie w nocy", automatic);
+        sender->selectOption(1, "automatycznie w nocy (tylko główne)", automatic);
       });
     });
   }
@@ -100,6 +101,19 @@ bool autoUpdate() {
   int8_t v = 0;
   auto cfg = Supla::Storage::ConfigInstance();
   return cfg && cfg->getInt8(kAutoKey, &v) && v == 1;
+}
+
+bool devVersions() {
+  int8_t v = 0;
+  auto cfg = Supla::Storage::ConfigInstance();
+  return cfg && cfg->getInt8(kDevKey, &v) && v == 1;
+}
+
+void setDevVersions(bool on) {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return;
+  cfg->setInt8(kDevKey, on ? 1 : 0);
+  cfg->commit();
 }
 
 int seenLimit() {

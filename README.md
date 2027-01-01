@@ -66,7 +66,7 @@ Opcjonalnie: pamięć FRAM MB85RC256V (SDA GPIO8, SCL GPIO9) i zewnętrzna dioda
 Potrzebujesz komputera z Chrome albo Edge i kabla USB, który przesyła dane.
 
 1. Pobierz plik
-   [bramka-s3-0.7.15-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.15-pierwsza-instalacja.bin).
+   [bramka-s3-0.7.16-pierwsza-instalacja.bin](https://github.com/ElPlecinio/supla-multi-gateway/raw/main/wydania/bramka-s3-0.7.16-pierwsza-instalacja.bin).
 2. Podłącz płytkę do komputera. Jeśli ma dwa gniazda USB, użyj opisanego UART lub COM.
 3. Otwórz <https://espressif.github.io/esptool-js/>, kliknij **Connect** i wybierz port płytki.
 4. Wskaż pobrany plik, a w polu **Flash Address** wpisz `0x0`.
@@ -185,6 +185,19 @@ Bramka codziennie po 3 w nocy sprawdza, czy jest nowa wersja. W panelu otwórz
 „Aktualizacja i kopia ustawień” i kliknij „Zainstaluj”. Możesz też włączyć instalowanie
 automatyczne. Ustawienia i urządzenia zostają, a gdy nowy program nie ruszy, bramka
 wraca do poprzedniego.
+
+### Wersje główne i testowe (dev)
+
+| | główna | testowa |
+|---|---|---|
+| numer | `0.7.16` | `0.7.16-dev1` |
+| gałąź | [`main`](https://github.com/ElPlecinio/supla-multi-gateway/tree/main) | [`dev`](https://github.com/ElPlecinio/supla-multi-gateway/tree/dev) |
+| dla kogo | dla wszystkich | do prób, może mieć błędy |
+
+Od wersji 0.7.16 na stronie aktualizacji jest pole „Pokaż wersje testowe (dev)”.
+Po włączeniu możesz wybrać dowolną z 10 ostatnich wersji testowych, także starszą, albo
+wrócić do najnowszej głównej. Przed instalacją starszej wersji zapisz kopię ustawień.
+Automatycznie instalują się tylko wersje główne.
 
 Plik do ręcznego wgrania na tej samej stronie znajdziesz w folderze [`wydania`](wydania).
 Wybierz ten bez dopisku „pierwsza-instalacja”.

@@ -146,7 +146,8 @@ void WmbusReceiver::prepareBus() {
   digitalWrite(WMBUS_CS, HIGH);
   pinMode(WMBUS_CS, OUTPUT);
   digitalWrite(WMBUS_CS, HIGH);
-  pinMode(WMBUS_GDO0, INPUT);
+  // Odłączony przewód nie ma zbierać zakłóceń i wywoływać przerwań
+  pinMode(WMBUS_GDO0, INPUT_PULLDOWN);
 }
 
 void WmbusReceiver::begin() {
@@ -202,6 +203,9 @@ void WmbusReceiver::task() {
   uint32_t lastCheck = millis();
   for (;;) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+    // Seria fałszywych przerwań (luźny przewód, zakłócenia) nie może zabrać
+    // loop() całego procesora
+    vTaskDelay(1);
     if (pauseAsked) {
       paused = true;
       continue;
@@ -211,7 +215,12 @@ void WmbusReceiver::task() {
       tuning.begin(millis(), offsetHz);  // cisza w czasie skanu się nie liczy
       paused = false;
     }
-    if (running && digitalRead(WMBUS_GDO0)) receive();
+    if (!running) {
+      // Moduł milczy: tylko co sekundę sprawdź, czy pora na nową próbę
+      vTaskDelay(pdMS_TO_TICKS(1000));
+    } else if (digitalRead(WMBUS_GDO0)) {
+      receive();
+    }
     uint32_t now = millis();
     if (now - lastCheck < 10000) continue;
     lastCheck = now;
@@ -236,11 +245,19 @@ void WmbusReceiver::receive() {
   uint32_t t = millis();
   while (n < need && millis() - t < 45) {
     int a = readReg(ST_RXBYTES), b = readReg(ST_RXBYTES);
-    if (a < 0 || b < 0) continue;
+    // Zadanie ma wyższy priorytet niż loop(), więc każde czekanie musi
+    // oddawać procesor. 1 ms to ok. 13 bajtów, a kolejka mieści 64.
+    if (a < 0 || b < 0) {
+      vTaskDelay(1);
+      continue;
+    }
     if ((a & 0x80) && (b & 0x80)) break;  // przepełnienie
     // Między odczytami dochodzą nowe bajty (moduł 433 zajmuje w tym czasie
     // SPI), więc b może być większe od a. Inna różnica = błędny odczyt.
-    if (b < a || b - a > 12) continue;
+    if (b < a || b - a > 12) {
+      vTaskDelay(1);
+      continue;
+    }
     int k = a - 1;                  // ostatniego bajtu nie czytać w odbiorze
     if (k <= 0) {
       vTaskDelay(1);

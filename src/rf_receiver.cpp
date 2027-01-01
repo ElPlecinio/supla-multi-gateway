@@ -263,7 +263,7 @@ void RfReceiver::checkChip(uint32_t now) {
   static uint32_t last = 0;
   static uint32_t tunedAt = 0;
   static uint32_t fixes = 0;
-  static bool silent = false;
+  static RadioWatch watch;
   if (now - last < 15000 || txBusy() || scanUses433()) return;
   last = now;
   if (!rtl_433_ESP::spiTake(50)) return;
@@ -291,11 +291,11 @@ void RfReceiver::checkChip(uint32_t now) {
   const int left = changed ? checkRegs().count : 0;
   rtl_433_ESP::spiGive();
 
-  if (answers == silent) {
-    silent = !answers;
-    logEvent(silent ? LogLevel::Important : LogLevel::Normal,
-             silent ? "Radio 433 MHz przestało odpowiadać (wersja układu 0x%02X)"
-                    : "Radio 433 MHz znów odpowiada (wersja układu 0x%02X)",
+  if (int what = watch.update(answers, now)) {
+    logEvent(what == 1 ? LogLevel::Important : LogLevel::Normal,
+             what == 1
+                 ? "Radio 433 MHz przestało odpowiadać (wersja układu 0x%02X)"
+                 : "Radio 433 MHz znów odpowiada (wersja układu 0x%02X)",
              static_cast<unsigned>(version) & 0xFF);
   }
   const bool stopped = answers && !changed && state != kStateRx;

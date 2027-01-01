@@ -33,6 +33,34 @@ static_assert(!isStall(1000, 1001) && !isStall(5000, 0) &&
               !isStall(5000, 2001) && isStall(5001, 2001) &&
               isStall(3000, 0xFFFFFFF1));
 
+// Znikanie i powrót radia: przy luźnym przewodzie zdarza się co chwilę, więc
+// najwyżej jedna para wpisów na 10 minut
+struct RadioWatch {
+  bool lost = false;    // ostatni wpis mówił, że radio milczy
+  uint32_t lostAt = 0;  // 0 = jeszcze nie milczało
+  // 1 = wpisz "przestało odpowiadać", 2 = wpisz "znów odpowiada", 0 = nic
+  constexpr int update(bool answers, uint32_t now) {
+    if (!answers && !lost && (!lostAt || now - lostAt >= 10 * 60000UL)) {
+      lost = true;
+      lostAt = now | 1;
+      return 1;
+    }
+    if (answers && lost) {
+      lost = false;
+      return 2;
+    }
+    return 0;
+  }
+};
+constexpr bool radioWatchOk() {
+  RadioWatch w;
+  return w.update(true, 1000) == 0 && w.update(false, 2000) == 1 &&
+         w.update(false, 3000) == 0 && w.update(true, 4000) == 2 &&
+         w.update(false, 5000) == 0 && w.update(true, 6000) == 0 &&
+         w.update(false, 700000) == 1;
+}
+static_assert(radioWatchOk());
+
 constexpr uint32_t kReadingLogMs = 60 * 60000UL;
 
 // Czy zapisać odczyt czujnika: pierwszy po starcie, po przerwie i co godzinę

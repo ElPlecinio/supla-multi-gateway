@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev10",
+      "plik": "bramka-s3-0.7.17-dev10.bin",
+      "rozmiar": 2629120,
+      "sha256": "2eb1c943c741192013dc01e29ab3b616c7c4d813688625aca0b121570bfee787",
+      "opis": "Odłączony albo źle stykający moduł 868 nie zatrzymuje już bramki. Dziennik zapisuje, kiedy radio 868 znika i wraca. Zawiera zmiany z dev1-dev9."
+    },
+    {
       "wersja": "0.7.17-dev9",
       "plik": "bramka-s3-0.7.17-dev9.bin",
       "rozmiar": 2628912,
@@ -62,13 +69,6 @@
       "rozmiar": 2608928,
       "sha256": "c134c0ce1cc384a421088ce1681ad22197ae4e8bb8cac3ab916712693793dddd",
       "opis": "Dziennik: wgrywanie pliku nie jest już błędem, a przerwa w WiFi nie jest opisywana jako problem serwera Supli."
-    },
-    {
-      "wersja": "0.7.16-dev2",
-      "plik": "bramka-s3-0.7.16-dev2.bin",
-      "rozmiar": 2608624,
-      "sha256": "e1ec9d940a888c002fa336274356b21a371f9e2e40548ba9b5ddea4e7c091625",
-      "opis": "Próbna wersja do sprawdzenia wyboru z listy. Działa tak samo jak 0.7.16-dev1."
     }
   ]
 }

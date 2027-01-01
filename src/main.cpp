@@ -353,9 +353,6 @@ void setup() {
     Gw::rfReceiver.describeFailure(why, sizeof(why));
     Gw::logEvent(Gw::LogLevel::Important, "Radio 433 MHz nie działa: %s", why);
   }
-  if (!Gw::wmbusReceiver.isRunning()) {
-    Gw::logEvent(Gw::LogLevel::Important, "Radio 868 MHz nie odpowiada");
-  }
 #ifdef GW_DIAG
   logHeap("po radiu");
 #endif
@@ -385,6 +382,13 @@ void loop() {
   Gw::otaLoop();
   Gw::netUpdateLoop();
   Gw::ledLoop();
+
+  static Gw::RadioWatch watch868;
+  if (int what = watch868.update(Gw::wmbusReceiver.isRunning(), millis())) {
+    Gw::logEvent(what == 1 ? Gw::LogLevel::Important : Gw::LogLevel::Normal,
+                 what == 1 ? "Radio 868 MHz nie odpowiada, sprawdź przewody"
+                           : "Radio 868 MHz znów odpowiada");
+  }
 
   // W trybie konfiguracji Bluetooth nie skanuje: WiFi i Bluetooth mają wspólne
   // radio, a ciągłe skanowanie zagłusza sieć, którą nadaje bramka.

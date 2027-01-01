@@ -5,6 +5,7 @@
 #include <LittleFS.h>
 #include <esp_heap_caps.h>
 #include <stdarg.h>
+#include <esp_core_dump.h>
 #include <string.h>
 #include <time.h>
 
@@ -323,6 +324,36 @@ void logEvent(LogLevel level, const char *fmt, ...) {
     kept.next = (kept.next + 1) % kKept;
   }
   portEXIT_CRITICAL(&mux);
+}
+
+// Zapis awarii leży we flash do następnej awarii. Adresy rozwiązuje się
+// plikiem .elf tej wersji, którą wskazuje suma programu.
+void logCrashDump() {
+  if (esp_core_dump_image_check() != ESP_OK) return;
+  auto *s = static_cast<esp_core_dump_summary_t *>(
+      heap_caps_calloc(1, sizeof(esp_core_dump_summary_t), MALLOC_CAP_8BIT));
+  if (!s) return;
+  if (esp_core_dump_get_summary(s) == ESP_OK) {
+    char why[60] = "";
+    esp_core_dump_get_panic_reason(why, sizeof(why));
+    logEvent(LogLevel::Important,
+             "Zapis awarii: zadanie %.15s, kod %lu, adres %lx, program %.8s %s",
+             s->exc_task, static_cast<unsigned long>(s->ex_info.exc_cause),
+             static_cast<unsigned long>(s->ex_info.exc_vaddr),
+             reinterpret_cast<const char *>(s->app_elf_sha256), why);
+    char t[140];
+    int n = snprintf(t, sizeof(t), "%lx",
+                     static_cast<unsigned long>(s->exc_pc));
+    for (uint32_t i = 0; i < s->exc_bt_info.depth && i < 13; i++) {
+      n += snprintf(t + n, sizeof(t) - n, " %lx",
+                    static_cast<unsigned long>(s->exc_bt_info.bt[i]));
+    }
+    logEvent(LogLevel::Important, "Ślad awarii: %s", t);
+  } else {
+    logEvent(LogLevel::Important, "Zapis awarii jest nieczytelny");
+  }
+  heap_caps_free(s);
+  esp_core_dump_image_erase();
 }
 
 void logSaveLoop() {

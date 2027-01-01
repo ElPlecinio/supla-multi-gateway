@@ -278,6 +278,7 @@ void setup() {
                    "Start bramki " GW_SW_VERSION " po problemie: %s",
                    RfStatusHtml::resetReason());
   }
+  Gw::logCrashDump();
   Gw::wmbusReceiver.prepareBus();
 #ifdef GW_DIAG
   heap_caps_register_failed_alloc_callback(onAllocFailed);

@@ -13,6 +13,7 @@ namespace Gw {
 void logBegin();  // w setup(), przed pierwszym wpisem
 void logEvent(LogLevel level, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
+void logCrashDump();  // po logBegin()
 void logSaveLoop();  // w loop(): nowe błędy do pliku
 void logPageBegin(WebServer *server);  // po otaBegin(), chroni ją hasło
 

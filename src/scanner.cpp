@@ -313,6 +313,7 @@ void sweep(Chip &chip) {
       int best;
       uint32_t at = khz;
       bool spread = lookCloser(chip, khz, &best, &at);
+      vTaskDelay(1);
       if (isConfirmed(floor16, dbm, best)) {
         SignalKind kind =
             spread ? SignalKind::Unknown : sampleKind(chip, at, best);
@@ -330,6 +331,7 @@ void sweep(Chip &chip) {
         }
       }
       chip.wide();
+      vTaskDelay(1);
       skip = i + 2;
     }
     if (i % 8 == 7) vTaskDelay(1);
@@ -367,10 +369,14 @@ void task(void *) {
   } else if (uses433) {
     Chip chip(RF_MODULE_CS);
     rtl_433_ESP::disableReceiver();
-    // Zadanie biblioteki może jeszcze kończyć odczyt
+    // Zadanie biblioteki może jeszcze kończyć odczyt. Blokady nie wolno
+    // trzymać przez cały skan: gdyby to zadanie na nią czekało, skaner
+    // przejąłby jego wyższy priorytet i zatrzymał loop(). Przed nadawaniem
+    // chroni scanRelease433().
+    vTaskDelay(pdMS_TO_TICKS(20));
     rtl_433_ESP::spiTake(portMAX_DELAY);
-    scanWith(chip);
     rtl_433_ESP::spiGive();
+    scanWith(chip);
     rtl_433_ESP::enableReceiver();
   } else {
     Chip chip(WMBUS_CS);

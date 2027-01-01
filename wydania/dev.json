@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev6",
+      "plik": "bramka-s3-0.7.17-dev6.bin",
+      "rozmiar": 2625824,
+      "sha256": "73c28b020ed0e08571426b0608249ad6efb634499de87687017289189da4c2ed",
+      "opis": "Skan 433 MHz nie zatrzymuje już strony i Supli. Po awarii programu dziennik podaje jej miejsce. Zawiera zmiany z dev1-dev5."
+    },
+    {
       "wersja": "0.7.17-dev5",
       "plik": "bramka-s3-0.7.17-dev5.bin",
       "rozmiar": 2623856,

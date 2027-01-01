@@ -1,4 +1,4 @@
-// Pomiary z dekodera Theengs, które nie mają własnego typu kanału w bramce.
+// Pomiary z Theengs (Bluetooth) i rtl_433 (433 MHz), które nie mają własnego typu kanału w bramce.
 // Każdy trafia do Supli jako pomiar ogólny (albo termometr, gdy isTemp).
 // Numer wiersza jest zapisywany w pliku z listą urządzeń, dlatego nowe pola
 // dopisuj wyłącznie na końcu (najwyżej 64).
@@ -10,7 +10,7 @@
 namespace Gw {
 
 struct GpField {
-  const char *key;    // nazwa pola w Theengs
+  const char *key;    // nazwa pola w Theengs albo klucz z meter_fields.h
   const char *label;  // opis w panelu i w Supli
   const char *unit;
   uint8_t precision;
@@ -68,6 +68,15 @@ constexpr GpField GP_FIELDS[] = {
     {"avg_kw", "moc średnia", "kW", 3, false},
     {"bpm", "tętno", "/min", 0, false},
     {"steps", "kroki", "", 0, false},
+    // 433 MHz, zob. meter_fields.h
+    {"power_w", "moc", "W", 1, false},
+    {"current_l1", "prąd fazy 1", "A", 1, false},
+    {"current_l2", "prąd fazy 2", "A", 1, false},
+    {"current_l3", "prąd fazy 3", "A", 1, false},
+    {"power_l1", "moc 1", "W", 0, false},
+    {"power_l2", "moc 2", "W", 0, false},
+    {"power_l3", "moc 3", "W", 0, false},
+    {"dist_cm", "odległość do cieczy", "cm", 0, false},
 };
 constexpr int GP_COUNT = sizeof(GP_FIELDS) / sizeof(GP_FIELDS[0]);
 static_assert(GP_COUNT <= 64, "maska gpMask ma 64 bity");

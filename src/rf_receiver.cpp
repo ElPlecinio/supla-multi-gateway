@@ -7,6 +7,7 @@
 #include <rtl_433_ESP.h>
 #include <supla/log_wrapper.h>
 
+#include "meter_fields.h"
 #include "raw_log.h"
 #include "tx433.h"
 
@@ -376,6 +377,13 @@ bool RfReceiver::parse(const char *json, RfEvent *ev) {
       ev->gpMask |= 1ULL << i;
       ev->gp[i] = g.as<float>();
     }
+  }
+  if (gp.isNull()) {
+    ev->gpMask |= readMeter(
+        [&](const char *name, double *out) {
+          return firstNumber(doc, &name, 1, out);
+        },
+        ev->gp);
   }
   strlcpy(ev->label, doc["label"] | "", sizeof(ev->label));
 

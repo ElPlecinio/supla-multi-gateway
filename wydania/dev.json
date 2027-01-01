@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev2",
+      "plik": "bramka-s3-0.7.17-dev2.bin",
+      "rozmiar": 2609920,
+      "sha256": "60290087d7cb846b0cbdf2fdc790ba5a532a383eac2e1a4ab72b28ae2d008b76",
+      "opis": "433 MHz: odczyt prądu, mocy i energii oraz poziomu zbiornika (Revolt, Clipsal, Oregon, TS-FT002). Zawiera też poprawki dziennika z dev1."
+    },
+    {
       "wersja": "0.7.17-dev1",
       "plik": "bramka-s3-0.7.17-dev1.bin",
       "rozmiar": 2608928,

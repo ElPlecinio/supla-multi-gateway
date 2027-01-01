@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev5",
+      "plik": "bramka-s3-0.7.17-dev5.bin",
+      "rozmiar": 2623856,
+      "sha256": "5cc6be996f4ca57def96f1ac61c9a242a333cbcb6449589d558b4d8402bf780f",
+      "opis": "Skaner: szerokie zakłócenia jako jeden wpis z procentem przejść, zamiast zapychać listę. Zawiera też zmiany z dev1, dev2 i dev4."
+    },
+    {
       "wersja": "0.7.17-dev4",
       "plik": "bramka-s3-0.7.17-dev4.bin",
       "rozmiar": 2622528,

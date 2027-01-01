@@ -86,6 +86,64 @@ constexpr bool isEcho(int dbm, int strongDbm, uint32_t sinceMs) {
   return sinceMs < 300 && strongDbm - dbm >= 25;
 }
 
+// Szerokie zakłócenie: wąski nadajnik ma moc tylko blisko swojej
+// częstotliwości, a zakłócenie także dalej. near = pomiary co kLookStepKhz
+constexpr int kLookStepKhz = 50;
+constexpr int kLookPoints = 17;  // od -400 do +400 kHz
+constexpr bool isSpread(const int16_t *near, int n) {
+  int top = 0;
+  for (int i = 1; i < n; i++) {
+    if (near[i] > near[top]) top = i;
+  }
+  int far = 0;
+  for (int i = 0; i < n; i++) {
+    int d = (i > top ? i - top : top - i) * kLookStepKhz;
+    if (d > 250 && near[i] >= near[top] - 10) far++;
+  }
+  return far >= 4;
+}
+constexpr bool spreadTest(int from, int to, int step) {
+  int16_t p[kLookPoints] = {};
+  for (int i = 0; i < kLookPoints; i++) {
+    p[i] = i >= from && i <= to && (i - from) % step == 0 ? -70 : -100;
+  }
+  return isSpread(p, kLookPoints);
+}
+static_assert(!spreadTest(8, 8, 1) && !spreadTest(5, 10, 1) &&
+              !spreadTest(0, 5, 1) && spreadTest(0, 16, 1) &&
+              spreadTest(0, 16, 2));
+
+// Kroki zakresu do sprawdzenia, czy w tej samej chwili głośno jest też daleko
+constexpr int kProbes = 4;
+constexpr int probeBin(int bin, int bins, int k) {
+  int step = bins / 5 < 15 ? bins / 5 : 15;  // najwyżej co 6 MHz
+  int d = (k / 2 + 1) * step;
+  return (bin + (k % 2 ? bins - d : d)) % bins;
+}
+constexpr bool probesOk() {
+  for (const ScanRange &r : SCAN_RANGES) {
+    int n = scanBins(r);
+    for (int i = 0; i < n; i++) {
+      for (int k = 0; k < kProbes; k++) {
+        int p = probeBin(i, n, k);
+        int d = p > i ? p - i : i - p;
+        if (p < 0 || p >= n || d < 3) return false;  // min. 1,2 MHz dalej
+      }
+    }
+  }
+  return true;
+}
+static_assert(probesOk());
+
+// Najmocniejszy odczyt z kilkunastu ms, więc próg wyższy niż kHitDb.
+// Dużo słabszy od badanego sygnału = jego echo albo coś bez związku
+constexpr bool isProbeLoud(int floor16, int dbm, int signalDbm) {
+  return dbm * 16 >= floor16 + 14 * 16 && dbm >= signalDbm - 20;
+}
+static_assert(isProbeLoud(-100 * 16, -75, -65) &&
+              !isProbeLoud(-100 * 16, -88, -80) &&
+              !isProbeLoud(-100 * 16, -70, -40));
+
 enum class SignalKind : uint8_t { Unknown, OnOff, Steady };
 
 // Próbki mocy jednego nadania: moc skacze = OOK, stała = FSK

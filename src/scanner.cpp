@@ -32,8 +32,12 @@ struct Signal {
   uint32_t lastMs;
   uint16_t onOff;  // ile razy moc skakała (OOK) albo była stała (FSK)
   uint16_t steady;
+  uint16_t noisy;  // ile razy okazał się szerokim zakłóceniem
+  uint32_t noisyMs;
   int8_t maxDbm;
 };
+// Częściej zakłócenie niż osobny nadajnik: nie pokazywać
+bool isNoise(const Signal &s) { return s.noisy >= s.hits; }
 constexpr int kSignals = 24;
 constexpr uint32_t kSameKhz = 120;  // tyle różnicy to nadal ten sam nadajnik
 constexpr uint32_t kListenMs = 10 * 60000UL;
@@ -44,6 +48,9 @@ struct Result {
   int bins;
   int count;
   uint32_t sweeps;
+  uint32_t noisySweeps;  // przejścia z szerokim zakłóceniem
+  uint32_t noisyMs;
+  int noisyDbm;
   Signal sig[kSignals];
   int16_t floor16[kScanBinsMax];
   int8_t maxDbm[kScanBinsMax];
@@ -174,8 +181,21 @@ void addSignal(uint32_t khz, int dbm, SignalKind kind) {
     uint32_t a = res->sig[i].khz;
     if ((a > khz ? a - khz : khz - a) <= kSameKhz) s = &res->sig[i];
   }
-  if (!s && res->count < kSignals) {
-    s = &res->sig[res->count++];
+  if (!s) {
+    if (res->count < kSignals) {
+      s = &res->sig[res->count++];
+    } else {  // pełna lista: zakłócenie albo najsłabszy ustępuje miejsca
+      s = &res->sig[0];
+      for (Signal &g : res->sig) {
+        if (isNoise(g) != isNoise(*s) ? isNoise(g) : g.maxDbm < s->maxDbm) {
+          s = &g;
+        }
+      }
+      if (!isNoise(*s) && s->maxDbm >= dbm) s = nullptr;
+    }
+  }
+  if (s && (!s->hits || (s->khz > khz ? s->khz - khz : khz - s->khz) >
+                            kSameKhz)) {
     *s = Signal();
     s->khz = khz;
     s->maxDbm = -128;
@@ -193,12 +213,40 @@ void addSignal(uint32_t khz, int dbm, SignalKind kind) {
   portEXIT_CRITICAL(&mux);
 }
 
+void addNoise(uint32_t khz, int dbm) {
+  uint32_t now = millis();
+  portENTER_CRITICAL(&mux);
+  if (!res->noisyMs || dbm > res->noisyDbm) res->noisyDbm = dbm;
+  res->noisyMs = now;
+  for (int i = 0; i < res->count; i++) {
+    Signal &s = res->sig[i];
+    if ((s.khz > khz ? s.khz - khz : khz - s.khz) > kSameKhz) continue;
+    if (!s.noisy || now - s.noisyMs > 500) s.noisy++;
+    s.noisyMs = now;
+  }
+  portEXIT_CRITICAL(&mux);
+}
+
+int noisyPercent() {  // każdy ślad zakłóceń to co najmniej 1 %
+  uint32_t all = res->sweeps;
+  return all ? min<uint32_t>(100, (res->noisySweeps * 100 + all - 1) / all) : 0;
+}
+
+int realSignals() {
+  int n = 0;
+  for (int i = 0; i < res->count; i++) n += !isNoise(res->sig[i]);
+  return n;
+}
+
 // Dokładna częstotliwość i rodzaj sygnału, który właśnie nadaje
-void lookCloser(Chip &chip, uint32_t khz, int *best, uint32_t *bestKhz) {
+// Zwraca true, gdy moc jest rozlana szeroko
+bool lookCloser(Chip &chip, uint32_t khz, int *best, uint32_t *bestKhz) {
+  int16_t near[kLookPoints];
   chip.narrow();
   *best = -128;
-  for (int d = -400; d <= 400; d += 50) {
-    uint32_t f = khz + d;
+  for (int i = 0; i < kLookPoints; i++) {
+    uint32_t f = khz + (i - kLookPoints / 2) * kLookStepKhz;
+    near[i] = -200;
     if (!chipCanTune(f)) continue;
     int dbm = chip.measure(f);
     for (int k = 0; k < 3; k++) {  // OOK: nie trafić akurat w przerwę
@@ -209,7 +257,26 @@ void lookCloser(Chip &chip, uint32_t khz, int *best, uint32_t *bestKhz) {
       *best = dbm;
       *bestKhz = f;
     }
+    near[i] = dbm;
   }
+  return isSpread(near, kLookPoints);
+}
+
+// Czy teraz głośno jest też na odległych częstotliwościach. Każdą słucha
+// 11 ms, bo zakłócenia z sieci 230 V powtarzają się co 10 ms
+bool loudElsewhere(Chip &chip, int bin, int signalDbm) {
+  int loud = 0;
+  chip.wide();
+  for (int k = 0; k < kProbes && loud < 2; k++) {
+    int p = probeBin(bin, res->bins, k);
+    int dbm = chip.measure(res->range.loKhz + p * kScanStepKhz);
+    for (uint32_t t = micros(); micros() - t < 11000;) {
+      dbm = max(dbm, chip.power());
+      delayMicroseconds(100);
+    }
+    if (isProbeLoud(res->floor16[p], dbm, signalDbm)) loud++;
+  }
+  return loud >= 2;
 }
 
 SignalKind sampleKind(Chip &chip, uint32_t khz, int peak) {
@@ -227,6 +294,9 @@ void sweep(Chip &chip) {
   static uint32_t strongMs = 0;
   const ScanRange r = res->range;
   chip.wide();
+  bool noisy = false;
+  uint32_t noisyMs = 0;
+  int noisyDbm = -128;
   int skip = -1;  // sąsiednie kroki tego samego silnego sygnału
   for (int i = 0; i < res->bins && !stop; i++) {
     uint32_t khz = r.loKhz + i * kScanStepKhz;
@@ -237,15 +307,26 @@ void sweep(Chip &chip) {
     const int floor16 = res->floor16[i];
     res->floor16[i] = nextFloor(res->floor16[i], dbm);
     if (dbm > res->maxDbm[i]) res->maxDbm[i] = dbm;
+    // To samo zakłócenie na kolejnych krokach: nie badać każdego osobno
+    if (noisy && millis() - noisyMs < 100 && dbm < noisyDbm + 10) hit = false;
     if (hit && i > skip && !isEcho(dbm, strongDbm, millis() - strongMs)) {
       int best;
       uint32_t at = khz;
-      lookCloser(chip, khz, &best, &at);
+      bool spread = lookCloser(chip, khz, &best, &at);
       if (isConfirmed(floor16, dbm, best)) {
-        addSignal(at, best, sampleKind(chip, at, best));
-        if (best >= strongDbm || millis() - strongMs > 300) {
-          strongDbm = best;
-          strongMs = millis();
+        SignalKind kind =
+            spread ? SignalKind::Unknown : sampleKind(chip, at, best);
+        if (spread || loudElsewhere(chip, i, best)) {
+          addNoise(at, best);
+          noisy = true;
+          noisyMs = millis();
+          noisyDbm = best;
+        } else {
+          addSignal(at, best, kind);
+          if (best >= strongDbm || millis() - strongMs > 300) {
+            strongDbm = best;
+            strongMs = millis();
+          }
         }
       }
       chip.wide();
@@ -253,6 +334,7 @@ void sweep(Chip &chip) {
     }
     if (i % 8 == 7) vTaskDelay(1);
   }
+  if (noisy) res->noisySweeps++;
   res->sweeps++;
   vTaskDelay(1);
 }
@@ -302,8 +384,10 @@ void task(void *) {
     wmbusReceiver.pause(false);
   }
   if (mode == Mode::Scan) {
-    logEvent(LogLevel::Normal, "Skaner: koniec, znalezione sygnały: %d",
-             res->count);
+    logEvent(LogLevel::Normal,
+             "Skaner: koniec, znalezione sygnały: %d, szerokie zakłócenia: "
+             "%d %% przejść",
+             realSignals(), noisyPercent());
   }
   uses433 = false;
   mode = Mode::Idle;
@@ -401,6 +485,7 @@ x.fillStyle='#666';x.font='12px Arial';x.textBaseline='bottom';x.textAlign='left
 // Nadaje bez przerwy: tło dużo wyższe niż w reszcie zakresu
 function steady(j){var s=j.f.slice().sort(function(a,b){return a-b;}),m=s[s.length>>1],o=[];j.f.forEach(function(v,i){if(v>=m+10&&v>=(j.f[i-1]||-200)&&v>(j.f[i+1]||-200))o.push({k:j.lo+i*j.st,r:v});});return o;}
 function show(j){E('w').hidden=!j.f.length;if(!j.f.length)return;E('h').textContent='Wynik: '+j.lo/1000+'–'+j.hi/1000+' MHz';draw(j);var l=E('l');l.textContent='';
+if(j.bp){var q=el('div');q.className='s';q.appendChild(el('b','Szerokie zakłócenia'));q.appendChild(el('small','w '+j.bp+' % przejść przez zakres, najmocniej '+j.br+' dBm, ostatnie '+ago(j.ba)));q.appendChild(el('small','Głośno na wielu częstotliwościach naraz. Zwykle to zasilacz albo inna elektronika w pobliżu, a nie pilot czy czujnik. Procent pozwala porównać skany tego samego zakresu, np. z innym zasilaczem.'));l.appendChild(q);}
 j.s.sort(function(a,b){return b.r-a.r;}).forEach(function(s){var d=el('div');d.className='s';d.appendChild(el('b',mhz(s.k)));
 d.appendChild(el('small',s.r+' dBm, nadań: '+s.n+', ostatnie '+ago(s.a)+', '+(s.o>s.c?'raczej OOK (moc skacze)':s.c>s.o?'raczej FSK (stała moc)':'rodzaj nieustalony')));
 var h=hint(s.k);if(h)d.appendChild(el('small',h));
@@ -423,30 +508,35 @@ void sendData() {
                                                      : 0;
   String s;
   s.reserve(6144);
-  char t[160];
+  char t[240];
   snprintf(t, sizeof(t),
            "{\"m\":%d,\"t\":%lu,\"k\":%lu,\"e\":\"%s\",\"w\":%lu,\"lo\":%lu,"
-           "\"hi\":%lu,\"st\":%lu,\"s\":[",
+           "\"hi\":%lu,\"st\":%lu,\"bp\":%d,\"br\":%d,\"ba\":%lu,\"s\":[",
            static_cast<int>(m), static_cast<unsigned long>(left),
            static_cast<unsigned long>(listenKhz), problem,
            static_cast<unsigned long>(res ? res->sweeps : 0),
            static_cast<unsigned long>(res ? res->range.loKhz : 0),
            static_cast<unsigned long>(res ? res->range.hiKhz : 0),
-           static_cast<unsigned long>(kScanStepKhz));
+           static_cast<unsigned long>(kScanStepKhz), res ? noisyPercent() : 0,
+           res ? res->noisyDbm : 0,
+           static_cast<unsigned long>(res ? (now - res->noisyMs) / 1000 : 0));
   s += t;
+  bool first = true;
   for (int i = 0; res && i < kSignals; i++) {
     portENTER_CRITICAL(&mux);
     bool used = i < res->count;
     Signal g = res->sig[i];
     portEXIT_CRITICAL(&mux);
     if (!used) break;
+    if (isNoise(g)) continue;
     snprintf(t, sizeof(t),
              "%s{\"k\":%lu,\"r\":%d,\"n\":%lu,\"a\":%lu,\"o\":%u,\"c\":%u}",
-             i ? "," : "", static_cast<unsigned long>(g.khz), g.maxDbm,
+             first ? "" : ",", static_cast<unsigned long>(g.khz), g.maxDbm,
              static_cast<unsigned long>(g.hits),
              static_cast<unsigned long>((now - g.lastMs) / 1000), g.onOff,
              g.steady);
     s += t;
+    first = false;
   }
   // Pierwsze przejście jeszcze nie ma kompletu danych
   int n = res && res->sweeps ? res->bins : 0;

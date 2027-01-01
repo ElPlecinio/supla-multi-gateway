@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev3",
+      "plik": "bramka-s3-0.7.17-dev3.bin",
+      "rozmiar": 2610016,
+      "sha256": "9c10a5e1cb563f7a47dd9510e8cfddd7f29189214f1208007ac4a3fb975fe225",
+      "opis": "Skaner innych częstotliwości (strona /skaner, wejście z Nierozpoznanych) i nasłuch 433 na wybranej. Zawiera też zmiany z dev1 i dev2."
+    },
+    {
       "wersja": "0.7.17-dev2",
       "plik": "bramka-s3-0.7.17-dev2.bin",
       "rozmiar": 2609920,

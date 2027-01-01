@@ -19,6 +19,9 @@ class WmbusReceiver {
   // Wołać po rfReceiver.begin(), które uruchamia magistralę SPI
   void begin();
 
+  // Skaner przejmuje moduł. pause(true) czeka, aż odbiornik go zwolni.
+  bool pause(bool on);
+
   bool isRunning() const { return running; }
   uint32_t frameCount() const { return frames; }      // ramki z dobrym CRC
   uint32_t badKeyCount() const { return badKey; }     // klucz nie pasuje
@@ -34,6 +37,8 @@ class WmbusReceiver {
   void handleFrame(const uint8_t *f, int len, int rssi, int feHz);
 
   volatile bool running = false;
+  volatile bool pauseAsked = false;
+  volatile bool paused = false;
   volatile uint32_t frames = 0;
   volatile uint32_t badKey = 0;
   volatile uint32_t others = 0;

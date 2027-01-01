@@ -11,6 +11,7 @@
 
 #include "event_log.h"
 #include "rf_receiver.h"
+#include "scanner.h"
 
 // Radio z rtl_433_ESP.cpp
 extern CC1101 radio;
@@ -122,12 +123,15 @@ bool txSend(const char *txKey) {
   return true;
 }
 
+bool txBusy() { return symbols || queued; }
+
 void txLoop() {
   if (symbols) {
     if (rmtTransmitCompleted(kPin) || millis() - startedMs > 3000) endTx();
     return;
   }
   if (!queued) return;
+  if (scanRelease433()) return;  // skaner zaraz odda moduł
   FixedCode c = queue[0];
   queued--;
   memmove(&queue[0], &queue[1], queued * sizeof(queue[0]));

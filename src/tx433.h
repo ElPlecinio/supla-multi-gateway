@@ -12,6 +12,7 @@ void txLearn(const FixedCode &c);
 // Klucz nadajnika dla pilota "Pilot/1A2B38"; false = nie słyszany od startu
 bool txKeyFor(const char *pilotKey, char *out, size_t size);
 bool txSend(const char *txKey);  // dopisuje do kolejki
-void txLoop();                   // w loop()
+void txLoop();
+bool txBusy();  // trwa nadawanie albo coś na nie czeka                   // w loop()
 
 }  // namespace Gw

@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev1",
+      "plik": "bramka-s3-0.7.17-dev1.bin",
+      "rozmiar": 2608928,
+      "sha256": "c134c0ce1cc384a421088ce1681ad22197ae4e8bb8cac3ab916712693793dddd",
+      "opis": "Dziennik: wgrywanie pliku nie jest już błędem, a przerwa w WiFi nie jest opisywana jako problem serwera Supli."
+    },
+    {
       "wersja": "0.7.16-dev2",
       "plik": "bramka-s3-0.7.16-dev2.bin",
       "rozmiar": 2608624,

@@ -161,9 +161,13 @@ void probeLoop() {
     return;
   }
   probe = Probe::Idle;
-  const char *verdict = ok         ? "internet działa, problem z serwerem Supli"
-                        : routerOk ? "router działa, brak internetu"
-                                   : "brak łączności już do routera (WiFi)";
+  const bool back = SuplaDevice.getCurrentStatus() ==
+                        STATUS_REGISTERED_AND_READY && !dropped;
+  const char *verdict = back ? "Supla jest już połączona"
+                        : ok ? "internet działa, problem z serwerem Supli"
+                        : routerOk
+                            ? "router działa, brak internetu"
+                            : "brak łączności już do routera (WiFi)";
   logEvent(LogLevel::Important, "Test sieci: router %d/%d, internet %d/%d: %s",
            routerOk, kPings, ok, kPings, verdict);
 }
@@ -177,6 +181,7 @@ const char *part = "start";
 const char *slowPart = "";
 uint32_t slowMs = 0;
 char uri[32] = "";
+const char *expected = nullptr;  // długi obieg, który nie jest błędem
 
 void closePart(uint32_t now) {
   if (now - markAt >= slowMs) {
@@ -259,6 +264,7 @@ void linkLogLoop() {
   static uint32_t last = 0;
   static bool wifi = false;
   static uint32_t wifiLost = 0;
+  static uint32_t wifiSince = 0;  // 0 = nie ma WiFi
   static uint32_t dropsSeen = 0;
   static int reasonLogged = 0;
   static bool supla = false;
@@ -287,6 +293,7 @@ void linkLogLoop() {
   dropsSeen = drops;
   if (w != wifi) {
     wifi = w;
+    wifiSince = w ? last | 1 : 0;
     if (w) {
       uint8_t *ap = WiFi.BSSID();
       char tail[32] = "";
@@ -325,25 +332,31 @@ void linkLogLoop() {
     } else {
       suplaLost = last | 1;
       tries = 0;
-      const char *c = causeNew ? cause
-                      : !w     ? "brak WiFi"
-                               : "rozłączenie po stronie bramki";
-      logEvent(LogLevel::Important,
-               "Utracono połączenie z Suplą: %s, WiFi %d dBm", c,
-               w ? static_cast<int>(WiFi.RSSI()) : 0);
+      if (lostByWifi(w, wifiLost, last)) {
+        logEvent(LogLevel::Important,
+                 "Utracono połączenie z Suplą z powodu przerwy w WiFi");
+      } else {
+        logEvent(LogLevel::Important,
+                 "Utracono połączenie z Suplą: %s, WiFi %d dBm",
+                 causeNew ? cause : "rozłączenie po stronie bramki",
+                 static_cast<int>(WiFi.RSSI()));
+        if (wifiSettled(wifiSince, last)) probeStart();
+      }
       causeNew = false;
-      if (w) probeStart();
     }
   } else if (!s && causeNew) {
     causeNew = false;
     tries++;
-    if (strcmp(cause, logged) != 0) {
+    if (w && strcmp(cause, logged) != 0) {  // bez WiFi nie ma czego opisywać
       strlcpy(logged, cause, sizeof(logged));
       logEvent(LogLevel::Important, "Supla, nieudana próba: %s", cause);
     }
   }
-  // Dłuższa przerwa: test sieci co 5 minut
-  if (!s && suplaLost && w && last - probeAt >= 5 * 60000UL) probeStart();
+  // Dłuższa przerwa: test sieci co 5 minut, ale nie zaraz po powrocie WiFi
+  if (!s && suplaLost && w && wifiSettled(wifiSince, last) &&
+      (!probeAt || last - probeAt >= 5 * 60000UL)) {
+    probeStart();
+  }
   probeLoop();
   hourly(last, w);
 }
@@ -351,7 +364,11 @@ void linkLogLoop() {
 void loopTurn() {
   uint32_t now = millis();
   closePart(now);
-  if (turnAt && now - turnAt >= kStallMs) {
+  if (expected) {
+    logEvent(LogLevel::Detail, "%s trwało %lu s", expected,
+             static_cast<unsigned long>((now - turnAt + 500) / 1000));
+    expected = nullptr;
+  } else if (turnAt && now - turnAt >= kStallMs) {
     logEvent(LogLevel::Important, "Program stał %lu s, najdłużej: %s%s%s",
              static_cast<unsigned long>((now - turnAt + 500) / 1000), slowPart,
              uri[0] ? ", strona " : "", uri);
@@ -365,6 +382,8 @@ void loopMark(const char *name) {
   closePart(millis());
   part = name;
 }
+
+void loopExpectLong(const char *what) { expected = what; }
 
 void webRequest(const char *path) { strlcpy(uri, path, sizeof(uri)); }
 

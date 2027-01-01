@@ -6,6 +6,24 @@
 
 namespace Gw {
 
+// Supla potrzebuje chwili po powrocie WiFi; wcześniej test sieci obwiniałby
+// jej serwer. Czasy w ms, 0 = nie było takiego zdarzenia.
+constexpr uint32_t kWifiSettleMs = 60000;
+constexpr bool wifiSettled(uint32_t wifiSince, uint32_t now) {
+  return wifiSince && now - wifiSince >= kWifiSettleMs;
+}
+
+// Czy Supla przerwała się przez WiFi: nie ma go albo dopiero co zniknęło
+constexpr uint32_t kWifiBlameMs = 30000;
+constexpr bool lostByWifi(bool wifiUp, uint32_t wifiLost, uint32_t now) {
+  return !wifiUp || (wifiLost && now - wifiLost < kWifiBlameMs);
+}
+static_assert(!wifiSettled(0, 90000) && !wifiSettled(50000, 60000) &&
+              wifiSettled(50000, 110000) &&
+              wifiSettled(0xFFFFFF00u, 60000));  // licznik ms się przekręcił
+static_assert(lostByWifi(false, 0, 5000) && lostByWifi(true, 1000, 5000) &&
+              !lostByWifi(true, 0, 5000) && !lostByWifi(true, 1000, 40000));
+
 // Kody rozłączenia WiFi (wifi_err_reason_t); nullptr = nazwa z biblioteki
 constexpr const char *wifiReasonText(int code) {
   switch (code) {

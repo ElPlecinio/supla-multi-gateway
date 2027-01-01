@@ -340,6 +340,7 @@ void handleData() {
         return;
       }
       SUPLA_LOG_INFO("OTA: start");
+      loopExpectLong("Wgrywanie programu z pliku");
       bleReceiver.pause();
       ledOta(true);
       if (!Update.begin(UPDATE_SIZE_UNKNOWN)) fail(Update.errorString());
@@ -481,7 +482,10 @@ void handleCopyData() {
       copyLen = 0;
       copyTooBig = false;
       copyAllowed = fromOurPage() && loggedIn();
-      if (copyAllowed) copyBuf = copyAlloc();
+      if (copyAllowed) {
+        copyBuf = copyAlloc();
+        loopExpectLong("Wczytywanie kopii");
+      }
       break;
     case RAW_WRITE:
       if (!copyBuf || copyTooBig) return;

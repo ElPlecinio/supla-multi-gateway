@@ -13,6 +13,8 @@ void linkLogLoop();   // co obieg loop()
 // Pomiar obiegu loop(): loopTurn() na początku, loopMark() przed każdą częścią
 void loopTurn();
 void loopMark(const char *part);
+// Bieżący obieg potrwa dłużej i to nie jest błąd, np. "Wgrywanie pliku"
+void loopExpectLong(const char *what);
 void webRequest(const char *uri);  // jaką stronę bramka właśnie wysyła
 
 // Wysyłanie strony z limitem czasu, żeby słabe łącze nie zatrzymało bramki.

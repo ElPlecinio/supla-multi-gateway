@@ -349,7 +349,9 @@ void setup() {
   Gw::wmbusReceiver.begin();
   Gw::bleReceiver.begin();
   if (!Gw::rfReceiver.isRunning()) {
-    Gw::logEvent(Gw::LogLevel::Important, "Radio 433 MHz nie odpowiada");
+    char why[90];
+    Gw::rfReceiver.describeFailure(why, sizeof(why));
+    Gw::logEvent(Gw::LogLevel::Important, "Radio 433 MHz nie działa: %s", why);
   }
   if (!Gw::wmbusReceiver.isRunning()) {
     Gw::logEvent(Gw::LogLevel::Important, "Radio 868 MHz nie odpowiada");

@@ -4,7 +4,15 @@
 #include <Arduino.h>
 #include <SuplaDevice.h>
 #include <WiFi.h>
+#include <esp_cpu_utils.h>
+#include <esp_debug_helpers.h>
 #include <esp_heap_caps.h>
+#include <esp_memory_utils.h>
+#include <esp_private/freertos_debug.h>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <freertos/xtensa_context.h>
 #include <lwip/sockets.h>
 #include <ping/ping_sock.h>
 #include <string.h>
@@ -174,14 +182,81 @@ void probeLoop() {
 
 // ---- Zatrzymania programu
 
-constexpr uint32_t kStallMs = 3000;
-uint32_t turnAt = 0;
+volatile uint32_t turnAt = 0;
 uint32_t markAt = 0;
 const char *part = "start";
 const char *slowPart = "";
 uint32_t slowMs = 0;
 char uri[32] = "";
-const char *expected = nullptr;  // długi obieg, który nie jest błędem
+const char *volatile expected = nullptr;  // długi obieg, który nie jest błędem
+
+// Ślad zastoju: gdy obieg trwa długo, zegar systemowy czyta stos zadania
+// pętli. Do dziennika wpisuje go pętla, gdy ruszy. Adresy rozwiązuje plik .elf
+constexpr uint32_t kTraceMs[] = {5000, 20000};
+constexpr int kTraces = 2;
+constexpr int kTraceDepth = 12;
+struct Trace {
+  uint32_t pc[kTraceDepth];
+  int depth;
+  char state;       // B = czeka, R = gotowe, ale bez procesora
+  char running[12];  // kto wtedy zajmował rdzeń pętli
+};
+Trace traces[kTraces];
+volatile int traceCount = 0;
+TaskHandle_t loopHandle = nullptr;
+BaseType_t loopCore = 1;
+
+void traceTick(void *) {
+  const int n = traceCount;
+  const uint32_t at = turnAt;
+  if (!at || expected || n >= kTraces ||
+      static_cast<int32_t>(millis() - at) < static_cast<int32_t>(kTraceMs[n])) {
+    return;
+  }
+  // Stos pracującego zadania nie ma zapisanego stanu: następna próba za 0,5 s
+  const eTaskState st = eTaskGetState(loopHandle);
+  if (st != eBlocked && st != eReady) return;
+  TaskSnapshot_t snap;
+  if (vTaskGetSnapshot(loopHandle, &snap) != pdTRUE) return;
+  auto *exc = reinterpret_cast<const XtExcFrame *>(snap.pxTopOfStack);
+  if (!esp_ptr_in_dram(exc)) return;
+  esp_backtrace_frame_t f = {};
+  if (exc->exit) {
+    f.pc = exc->pc;
+    f.sp = exc->a1;
+    f.next_pc = exc->a0;
+  } else {
+    auto *sol = reinterpret_cast<const XtSolFrame *>(exc);
+    f.pc = sol->pc;
+    f.sp = sol->a1;
+    f.next_pc = sol->a0;
+  }
+  if (!esp_stack_ptr_is_sane(f.sp)) return;
+  Trace &t = traces[n];
+  t.state = st == eBlocked ? 'B' : 'R';
+  TaskHandle_t cur = xTaskGetCurrentTaskHandleForCore(loopCore);
+  strlcpy(t.running, cur ? pcTaskGetName(cur) : "", sizeof(t.running));
+  t.depth = 0;
+  do {
+    t.pc[t.depth++] = esp_cpu_process_stack_pc(f.pc);
+  } while (t.depth < kTraceDepth && f.next_pc &&
+           esp_backtrace_get_next_frame(&f));
+  if (turnAt == at) traceCount = n + 1;  // pętla nadal stoi
+}
+
+void logTraces() {
+  for (int i = 0; i < traceCount; i++) {
+    const Trace &t = traces[i];
+    char s[130];
+    int n = 0;
+    for (int k = 0; k < t.depth; k++) {
+      n += snprintf(s + n, sizeof(s) - n, " %lx",
+                    static_cast<unsigned long>(t.pc[k]));
+    }
+    logEvent(LogLevel::Important, "Zastój %d %c %s:%s", i + 1, t.state,
+             t.running, s);
+  }
+}
 
 void closePart(uint32_t now) {
   if (now - markAt >= slowMs) {
@@ -251,6 +326,16 @@ void linkNote(int kind, int code) {
 }
 
 void linkLogBegin() {
+  loopHandle = xTaskGetCurrentTaskHandle();  // setup() działa w zadaniu pętli
+  loopCore = xPortGetCoreID();
+  esp_timer_create_args_t args = {};
+  args.callback = traceTick;
+  args.name = "gw_trace";
+  args.skip_unhandled_events = true;
+  esp_timer_handle_t timer;
+  if (esp_timer_create(&args, &timer) == ESP_OK) {
+    esp_timer_start_periodic(timer, 500000);
+  }
   WiFi.onEvent(
       [](WiFiEvent_t, WiFiEventInfo_t info) {
         wifiReason = info.wifi_sta_disconnected.reason;
@@ -368,12 +453,14 @@ void loopTurn() {
     logEvent(LogLevel::Detail, "%s trwało %lu s", expected,
              static_cast<unsigned long>((now - turnAt + 500) / 1000));
     expected = nullptr;
-  } else if (turnAt && now - turnAt >= kStallMs) {
+  } else if (isStall(now, turnAt)) {
+    logTraces();
     logEvent(LogLevel::Important, "Program stał %lu s, najdłużej: %s%s%s",
              static_cast<unsigned long>((now - turnAt + 500) / 1000), slowPart,
              uri[0] ? ", strona " : "", uri);
   }
   turnAt = now | 1;
+  traceCount = 0;
   slowMs = 0;
   uri[0] = '\0';
 }

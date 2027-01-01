@@ -66,6 +66,8 @@ class RfReceiver {
   bool poll(RfEvent *ev);
   void loop();
   bool isRunning() const { return running; }
+  // Dlaczego radio nie ruszyło, po polsku
+  void describeFailure(char *out, size_t size) const;
   uint32_t receivedCount() const { return received; }
   uint32_t droppedCount() const { return dropped; }
 
@@ -74,6 +76,8 @@ class RfReceiver {
 
  private:
   static bool parse(const char *json, RfEvent *ev);
+
+  bool start(int tries);
 
   bool running = false;
   volatile uint32_t received = 0;

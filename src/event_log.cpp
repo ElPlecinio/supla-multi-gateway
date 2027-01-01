@@ -65,6 +65,8 @@ void loadFile(const char *path) {
   while (f.read(reinterpret_cast<uint8_t *>(&e), sizeof(e)) == sizeof(e)) {
     if (e.level != LogLevel::Important) continue;
     e.text[sizeof(e.text) - 1] = '\0';
+    // Fałszywe wpisy z 0.7.17-dev6 i starszych, zasłaniały prawdziwe błędy
+    if (strncmp(e.text, "Program stał 0 s", 17) == 0) continue;
     e.earlier = true;
     errors.put(e);
   }

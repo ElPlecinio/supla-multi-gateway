@@ -22,6 +22,17 @@ constexpr size_t logCapacity(size_t freePsram, size_t entrySize) {
   return n > 1000 ? 1000 : n;
 }
 
+// Obieg pętli uznany za zastój. turnAt jest o 1 większe od prawdziwego czasu,
+// gdy ten jest parzysty, więc różnica bywa ujemna
+constexpr uint32_t kStallMs = 3000;
+constexpr bool isStall(uint32_t now, uint32_t turnAt) {
+  return turnAt && static_cast<int32_t>(now - turnAt) >=
+                       static_cast<int32_t>(kStallMs);
+}
+static_assert(!isStall(1000, 1001) && !isStall(5000, 0) &&
+              !isStall(5000, 2001) && isStall(5001, 2001) &&
+              isStall(3000, 0xFFFFFFF1));
+
 constexpr uint32_t kReadingLogMs = 60 * 60000UL;
 
 // Czy zapisać odczyt czujnika: pierwszy po starcie, po przerwie i co godzinę

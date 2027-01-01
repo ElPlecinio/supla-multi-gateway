@@ -4,9 +4,13 @@
 #include <ArduinoJson.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+// Najpierw rtl_433_ESP.h: odsłania rejestry radia (RADIOLIB_LOW_LEVEL)
 #include <rtl_433_ESP.h>
+#include <RadioLib.h>
+#include <esp_heap_caps.h>
 #include <supla/log_wrapper.h>
 
+#include "event_log.h"
 #include "meter_fields.h"
 #include "raw_log.h"
 #include "tx433.h"
@@ -14,6 +18,9 @@
 #ifndef RF_MODULE_FREQUENCY
 #define RF_MODULE_FREQUENCY 433.92
 #endif
+
+// Radio z rtl_433_ESP.cpp
+extern CC1101 radio;
 
 namespace Gw {
 
@@ -166,16 +173,20 @@ bool RfReceiver::begin() {
     return false;
   }
   // Raz na jakiś czas CC1101 nie odpowiada zaraz po włączeniu zasilania
-  for (int i = 0; i < 3 && !rtl_433_ESP::isInitialized(); i++) {
+  return start(3);
+}
+
+bool RfReceiver::start(int tries) {
+  for (int i = 0; i < tries && !rtl_433_ESP::isInitialized(); i++) {
     if (i) delay(200);
     rf.initReceiver(RF_MODULE_RECEIVER_GPIO, RF_MODULE_FREQUENCY);
   }
   rf.setCallback(onRtl433Message, rfMessageBuffer, kJsonMax);
   rf.setRawPulsesCallback(onRawPulses);
-  rf.enableReceiver();
   running = rtl_433_ESP::isInitialized() &&
             rtl_433_ESP::lastError() == rtl_433_ESPError::None;
   if (running) {
+    rf.enableReceiver();
     SUPLA_LOG_INFO("RF: CC1101 433 MHz receiver started (%.2f MHz)",
                    (double)RF_MODULE_FREQUENCY);
   } else {
@@ -185,9 +196,37 @@ bool RfReceiver::begin() {
   return running;
 }
 
+void RfReceiver::describeFailure(char *out, size_t size) const {
+  const auto e = rtl_433_ESP::lastError();
+  if (e == rtl_433_ESPError::OutOfMemory) {
+    snprintf(out, size, "za mało pamięci, największy wolny blok %u B",
+             static_cast<unsigned>(heap_caps_get_largest_free_block(
+                 MALLOC_CAP_INTERNAL | MALLOC_CAP_32BIT)));
+  } else if (e == rtl_433_ESPError::RadioInitialization) {
+    const int v = radio.getChipVersion();
+    snprintf(out, size, "%s (wersja układu 0x%02X)",
+             v <= 0 || v == 0xFF ? "moduł milczy, sprawdź przewody i zasilanie"
+                                 : "moduł odpowiada, ale nie przyjmuje ustawień",
+             static_cast<unsigned>(v) & 0xFF);
+  } else {
+    snprintf(out, size, "błąd programu %d", static_cast<int>(e));
+  }
+}
+
 void RfReceiver::loop() {
   if (running) {
     rf.loop();
+    return;
+  }
+  // Moduł nie ruszył: ponawiaj co minutę, po 10 próbach co 10 minut
+  static uint32_t last = 0;
+  static uint32_t tries = 0;
+  if (!rawQueue || millis() - last < (tries < 10 ? 60000UL : 600000UL)) return;
+  last = millis();
+  tries++;
+  if (start(1)) {
+    logEvent(LogLevel::Normal, "Radio 433 MHz ruszyło po ponowieniu nr %lu",
+             static_cast<unsigned long>(tries));
   }
 }
 

@@ -1,6 +1,13 @@
 {
   "wersje": [
     {
+      "wersja": "0.7.17-dev7",
+      "plik": "bramka-s3-0.7.17-dev7.bin",
+      "rozmiar": 2627408,
+      "sha256": "69137856df746a107044b30e3da6077b99b9186e54910af132b2336e345cf412",
+      "opis": "Gdy radio 433 nie ruszy, dziennik podaje powód, a bramka ponawia start. Ślad miejsca, gdy program stoi. Koniec wpisów „stał 0 s”."
+    },
+    {
       "wersja": "0.7.17-dev6",
       "plik": "bramka-s3-0.7.17-dev6.bin",
       "rozmiar": 2625824,
